@@ -22,7 +22,7 @@ class UdyogApp extends StatefulWidget {
 
 class _UdyogAppState extends State<UdyogApp> {
   // Replace with your live MonsterASP.NET or Render HTTPS domain before building the APK
-  String _serverUrl = 'https://monsterasp.net';
+  String _serverUrl = 'https://udyog-erp.runasp.net';
 
   late UdyogApiClient _api;
   bool _loggedIn = false;
