@@ -1,0 +1,10 @@
+bin/
+obj/
+publish/
+.vs/
+*.db
+*.db-wal
+*.db-shm
+python_ml/venv/
+udyog_mobile/build/
+udyog_mobile/.dart_tool/

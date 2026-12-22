@@ -1,0 +1,175 @@
+@page
+@model Udyog.Pages.Business.SettingsModel
+@inject Udyog.Services.BusinessThemeService ThemeService
+@{
+    ViewData["Title"] = "Business & Theme Setup";
+    var ui = await ThemeService.GetCurrentUiAsync();
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="fw-bold mb-0">Business Profile, Theme &amp; Masters</h4>
+    <a asp-page-handler="DownloadGstr1" class="btn btn-outline-success btn-sm">
+        <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export Current Month GSTR-1 (.xlsx)
+    </a>
+</div>
+
+<!-- 1. Workspace Appearance & Industry Preset -->
+<div class="card udyog-card mb-4">
+    <div class="card-header bg-body fw-bold">Workspace Theme &amp; Industry Preset</div>
+    <div class="card-body">
+        <form method="post" asp-page-handler="SaveAppearance" class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Business Industry Mode</label>
+                <select asp-for="Biz.IndustryPreset" class="form-select">
+                    <option value="Retail">Retail &amp; Kirana Store</option>
+                    <option value="Wholesale">Wholesale &amp; Distribution</option>
+                    <option value="Electronics">Electronics &amp; Hardware</option>
+                    <option value="Pharma">Pharmacy &amp; Medical</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Navigation Sidebar Theme</label>
+                <select asp-for="Biz.SidebarStyle" class="form-select">
+                    <option value="slate">Executive Slate (Charcoal)</option>
+                    <option value="navy">Corporate Midnight Navy</option>
+                    <option value="emerald">Emerald Commerce Green</option>
+                    <option value="royal">Royal Indigo SaaS</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Brand Accent Color</label>
+                <input asp-for="Biz.BrandColor" type="color" class="form-control form-control-color w-100" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Default Mode</label>
+                <select asp-for="Biz.DefaultColorMode" class="form-select">
+                    <option value="light">Clean Light</option>
+                    <option value="dark">Pro Dark</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-udyog-primary w-100">Apply Theme</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 2. Company & GST Details -->
+<div class="card udyog-card mb-4">
+    <div class="card-header bg-body fw-bold">Company &amp; GST Configuration</div>
+    <div class="card-body">
+        <form method="post" asp-page-handler="SaveBusiness" class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Business Name</label>
+                <input asp-for="Biz.Name" class="form-control" required />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">GSTIN</label>
+                <input asp-for="Biz.GSTIN" class="form-control" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">State Code</label>
+                <input asp-for="Biz.StateCode" class="form-control" required />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Invoice Prefix</label>
+                <input asp-for="Biz.InvoicePrefix" class="form-control" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">UPI ID (Dynamic QR)</label>
+                <input asp-for="Biz.UpiId" class="form-control" required />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">Address</label>
+                <input asp-for="Biz.Address" class="form-control" />
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+                <button class="btn btn-udyog-primary w-100">Save Profile</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 3. Item & Party Masters -->
+<div class="row g-4">
+    <div class="col-md-7">
+        <div class="card udyog-card h-100">
+            <div class="card-header bg-body fw-bold">@ui.ItemLabel &amp; Stock Master</div>
+            <div class="card-body">
+                <form method="post" asp-page-handler="AddItem" class="row g-2 mb-3">
+                    <div class="col-md-4"><input asp-for="NewItem.Name" placeholder="Name" class="form-control form-control-sm" required /></div>
+                    <div class="col-md-2"><input asp-for="NewItem.HsnSac" placeholder="@ui.BatchOrHsnLabel" class="form-control form-control-sm" /></div>
+                    <div class="col-md-2"><input asp-for="NewItem.SalePrice" type="number" step="0.01" placeholder="Price ₹" class="form-control form-control-sm" required /></div>
+                    <div class="col-md-2"><input asp-for="NewItem.StockQty" type="number" step="0.01" placeholder="Stock" class="form-control form-control-sm" required /></div>
+                    <div class="col-md-2"><button class="btn btn-success btn-sm w-100">+ Add</button></div>
+                </form>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered align-middle mb-0">
+                        <thead class="table-light">
+                            <tr><th>@ui.ItemLabel</th><th>Price / GST% / Stock</th><th></th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Model.Items)
+                            {
+                                <tr class="@(item.StockQty <= item.LowStockAlert ? "table-warning" : "")">
+                                    <td>
+                                        <strong>@item.Name</strong>
+                                        <div class="small text-muted">@ui.BatchOrHsnLabel: @item.HsnSac</div>
+                                    </td>
+                                    <td>
+                                        <form method="post" asp-page-handler="UpdateItem" class="d-flex gap-1 align-items-center">
+                                            <input type="hidden" name="id" value="@item.Id" />
+                                            <input type="number" step="0.01" name="salePrice" value="@item.SalePrice" class="form-control form-control-sm" style="width:80px" />
+                                            <input type="number" step="0.01" name="taxRate" value="@item.TaxRate" class="form-control form-control-sm" style="width:60px" />
+                                            <input type="number" step="0.01" name="stockQty" value="@item.StockQty" class="form-control form-control-sm" style="width:75px" />
+                                            <button class="btn btn-outline-primary btn-sm">Save</button>
+                                        </form>
+                                    </td>
+                                    <td class="text-end">
+                                        <form method="post" asp-page-handler="DeleteItem" onsubmit="return confirm('Delete @item.Name?');">
+                                            <input type="hidden" name="id" value="@item.Id" />
+                                            <button class="btn btn-outline-danger btn-sm">×</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-5">
+        <div class="card udyog-card h-100">
+            <div class="card-header bg-body fw-bold">@ui.PartyLabel Master</div>
+            <div class="card-body">
+                <form method="post" asp-page-handler="AddParty" class="row g-2 mb-3">
+                    <div class="col-md-5"><input asp-for="NewParty.Name" placeholder="Name" class="form-control form-control-sm" required /></div>
+                    <div class="col-md-4"><input asp-for="NewParty.Phone" placeholder="Phone" class="form-control form-control-sm" /></div>
+                    <div class="col-md-3">
+                        <div class="input-group input-group-sm">
+                            <input asp-for="NewParty.StateCode" value="29" class="form-control" />
+                            <button class="btn btn-success">+</button>
+                        </div>
+                    </div>
+                </form>
+                <table class="table table-sm table-bordered mb-0">
+                    <thead class="table-light">
+                        <tr><th>Name</th><th>State</th><th>Balance Due</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in Model.Parties)
+                        {
+                            <tr>
+                                <td>@p.Name</td>
+                                <td>@p.StateCode</td>
+                                <td class="text-danger">₹@p.CurrentBalance.ToString("N2")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,214 @@
+@page
+@model Udyog.Pages.DashboardModel
+@inject Udyog.Services.BusinessThemeService ThemeService
+@{
+    ViewData["Title"] = "Sales & GST Analytics";
+    var ui = await ThemeService.GetCurrentUiAsync();
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h4 class="fw-bold mb-0">Sales &amp; GST Executive Dashboard</h4>
+        <span class="text-muted small">Real-time revenue, tax liability, and inventory health for @Model.CurrentBusiness.Name</span>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-page="/Business/Settings" asp-page-handler="DownloadGstr1" class="btn btn-outline-success btn-sm px-3">
+            📥 Download GSTR-1 (.xlsx)
+        </a>
+        <a asp-page="/AiStudio" class="btn btn-outline-primary btn-sm px-3">
+            📈 Open AI Forecast
+        </a>
+        <a asp-page="/Invoices/Create" class="btn btn-udyog-primary btn-sm px-3">
+            + Create GST Bill
+        </a>
+    </div>
+</div>
+
+<!-- 4 Executive KPI Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3 col-sm-6">
+        <div class="card udyog-card p-3 h-100" style="border-left: 4px solid @ui.BrandColor;">
+            <div class="text-muted small fw-semibold">This Month's Revenue</div>
+            <div class="fs-3 fw-bold mt-1">₹@Model.ThisMonthRevenue.ToString("N0")</div>
+            <div class="small text-muted mt-1">All-time: ₹@Model.TotalRevenue.ToString("N0") (@Model.TotalInvoicesCount bills)</div>
+        </div>
+    </div>
+
+    <div class="col-md-3 col-sm-6">
+        <div class="card udyog-card p-3 h-100" style="border-left: 4px solid #10b981;">
+            <div class="text-muted small fw-semibold">Total GST Collected</div>
+            <div class="fs-3 fw-bold text-success mt-1">₹@Model.TotalGstCollected.ToString("N2")</div>
+            <div class="small text-muted mt-1">CGST: ₹@Model.TotalCgst.ToString("N0") | SGST: ₹@Model.TotalSgst.ToString("N0")</div>
+        </div>
+    </div>
+
+    <div class="col-md-3 col-sm-6">
+        <div class="card udyog-card p-3 h-100" style="border-left: 4px solid #f59e0b;">
+            <div class="text-muted small fw-semibold">Pending Khata Receivables</div>
+            <div class="fs-3 fw-bold text-warning mt-1">₹@Model.PendingReceivables.ToString("N0")</div>
+            <div class="small text-muted mt-1">Unpaid customer balance due</div>
+        </div>
+    </div>
+
+    <div class="col-md-3 col-sm-6">
+        <div class="card udyog-card p-3 h-100" style="border-left: 4px solid #ef4444;">
+            <div class="text-muted small fw-semibold">Low-Stock Alerts</div>
+            <div class="fs-3 fw-bold text-danger mt-1">@Model.LowStockItems.Count</div>
+            <div class="small text-muted mt-1">@ui.ItemLabel items need restocking</div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Row: Daily Revenue Bar Chart + GST Tax Split Doughnut -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-8">
+        <div class="card udyog-card h-100">
+            <div class="card-header bg-body fw-bold d-flex justify-content-between align-items-center">
+                <span>Daily Sales Revenue Trend</span>
+                <span class="badge bg-primary-subtle text-primary">Last 10 Active Days</span>
+            </div>
+            <div class="card-body">
+                <canvas id="revenueBarChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card udyog-card h-100">
+            <div class="card-header bg-body fw-bold">GST Liability Breakdown</div>
+            <div class="card-body d-flex flex-column justify-content-center align-items-center">
+                <div style="max-width: 220px; width: 100%;">
+                    <canvas id="gstDoughnutChart"></canvas>
+                </div>
+                <div class="w-100 mt-3 pt-2 border-top small">
+                    <div class="d-flex justify-content-between mb-1">
+                        <span>CGST (Central):</span><strong>₹@Model.TotalCgst.ToString("N2")</strong>
+                    </div>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span>SGST (State):</span><strong>₹@Model.TotalSgst.ToString("N2")</strong>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <span>IGST (Inter-State):</span><strong>₹@Model.TotalIgst.ToString("N2")</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Bottom Row: Recent GST Invoices + Low Stock Reorder List -->
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card udyog-card h-100">
+            <div class="card-header bg-body fw-bold">Recent GST Invoices</div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Invoice #</th>
+                            <th>Date</th>
+                            <th>@ui.PartyLabel</th>
+                            <th>GST</th>
+                            <th>Total</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var inv in Model.RecentInvoices)
+                        {
+                            <tr>
+                                <td class="fw-bold">@inv.InvoiceNumber</td>
+                                <td class="small">@inv.InvoiceDate.ToLocalTime().ToString("dd MMM yyyy")</td>
+                                <td>@(inv.Party?.Name ?? "Walk-in")</td>
+                                <td class="small">₹@((inv.TotalCGST + inv.TotalSGST + inv.TotalIGST).ToString("N2"))</td>
+                                <td class="fw-semibold">₹@inv.GrandTotal.ToString("N2")</td>
+                                <td>
+                                    @if (inv.BalanceDue <= 0)
+                                    {
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">Paid</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-warning-subtle text-warning border border-warning-subtle">Due ₹@inv.BalanceDue.ToString("N0")</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card udyog-card h-100">
+            <div class="card-header bg-body fw-bold d-flex justify-content-between align-items-center">
+                <span>Low-Stock Reorder Alerts</span>
+                <a asp-page="/Business/Settings" class="small text-decoration-none">Manage →</a>
+            </div>
+            <div class="card-body">
+                @if (!Model.LowStockItems.Any())
+                {
+                    <div class="text-center text-muted py-4 small">
+                        ✓ All @ui.ItemLabel inventory levels are healthy!
+                    </div>
+                }
+                else
+                {
+                    <div class="list-group list-group-flush">
+                        @foreach (var item in Model.LowStockItems)
+                        {
+                            <div class="list-group-item bg-transparent px-0 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="fw-semibold small">@item.Name</div>
+                                    <div class="text-muted" style="font-size:11px;">Alert threshold: @item.LowStockAlert @item.Unit</div>
+                                </div>
+                                <span class="badge bg-danger">@item.StockQty @item.Unit left</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="~/lib/chart.umd.min.js"></script>
+<script>
+    const brandHex = "@ui.BrandColor";
+    const labels = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.ChartDates));
+    const revenues = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.ChartRevenues));
+
+    new Chart(document.getElementById('revenueBarChart'), {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Daily Revenue (₹)',
+                data: revenues,
+                backgroundColor: brandHex,
+                borderRadius: 6
+            }]
+        },
+        options: {
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true } }
+        }
+    });
+
+    new Chart(document.getElementById('gstDoughnutChart'), {
+        type: 'doughnut',
+        data: {
+            labels: ['CGST', 'SGST', 'IGST'],
+            datasets: [{
+                data: [@Model.TotalCgst, @Model.TotalSgst, @Model.TotalIgst],
+                backgroundColor: ['#0f62fe', '#10b981', '#f59e0b'],
+                borderWidth: 0
+            }]
+        },
+        options: {
+            cutout: '68%',
+            plugins: { legend: { position: 'bottom' } }
+        }
+    });
+</script>

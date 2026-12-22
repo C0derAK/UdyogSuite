@@ -1,0 +1,194 @@
+@page
+@model Udyog.Pages.Admin.DashboardModel
+@{
+    ViewData["Title"] = "Super Admin Console";
+}
+
+<h4 class="fw-bold mb-3">Udyog Platform — Super Admin Console</h4>
+
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert alert-success py-2 small">@Model.StatusMessage</div>
+}
+
+<!-- KPI Summary Tiles -->
+<div class="row g-3 mb-4 text-center">
+    <div class="col-md-3">
+        <div class="card udyog-card p-3">
+            <div class="text-muted small">Registered Businesses</div>
+            <div class="fs-4 fw-bold">@Model.TotalBusinesses</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card udyog-card p-3">
+            <div class="text-muted small">Total Invoices</div>
+            <div class="fs-4 fw-bold">@Model.TotalInvoices</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card udyog-card p-3">
+            <div class="text-muted small">Platform Billing Volume</div>
+            <div class="fs-4 fw-bold text-success">₹@Model.PlatformGmv.ToString("N0")</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card udyog-card p-3">
+            <div class="text-muted small">AI Models DB Storage</div>
+            <div class="fs-4 fw-bold text-primary">@Model.ModelsStorageMb MB</div>
+        </div>
+    </div>
+</div>
+
+<!-- Admin Customization: Login Welcome & Logout Goodbye Popup Text -->
+<div class="card udyog-card mb-4">
+    <div class="card-header bg-body fw-bold d-flex justify-content-between align-items-center">
+        <span>Customize Login Welcome &amp; Logout Popup Messages</span>
+        <span class="badge bg-primary-subtle text-primary">Global App Branding</span>
+    </div>
+    <div class="card-body">
+        <form method="post" asp-page-handler="SaveGreeting" class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Login Popup Heading</label>
+                <input asp-for="GreetingSettings.WelcomeTitle" class="form-control form-control-sm" placeholder="Welcome to Udyog Workspace" required />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Login Popup Subtitle</label>
+                <input asp-for="GreetingSettings.WelcomeSubtitle" class="form-control form-control-sm" required />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Logout Goodbye Message</label>
+                <input asp-for="GreetingSettings.LogoutMessage" class="form-control form-control-sm" required />
+            </div>
+            <div class="col-12 text-end">
+                <button type="submit" class="btn btn-udyog-primary btn-sm px-4">Save Popup Messages</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Pending Password Reset Tickets -->
+@if (Model.PendingResets.Any())
+{
+    <div class="card udyog-card border-warning mb-4">
+        <div class="card-header bg-warning-subtle fw-bold">Pending Password Reset Requests</div>
+        <div class="card-body">
+            @foreach (var req in Model.PendingResets)
+            {
+                <form method="post" asp-page-handler="ResetUserPassword" class="row g-2 align-items-center mb-2">
+                    <input type="hidden" name="requestId" value="@req.Id" />
+                    <input type="hidden" name="email" value="@req.Email" />
+                    <div class="col-md-4"><strong>@req.Email</strong> <span class="text-muted small">(@req.Reason)</span></div>
+                    <div class="col-md-5"><input type="text" name="newPassword" placeholder="Enter new temporary password" class="form-control form-control-sm" required /></div>
+                    <div class="col-md-3"><button class="btn btn-dark btn-sm w-100">Set New Password</button></div>
+                </form>
+            }
+        </div>
+    </div>
+}
+<!-- Registered Businesses Table -->
+<div class="card udyog-card mb-4">
+    <div class="card-header bg-body fw-bold">Registered Businesses &amp; Plan Control</div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Business Name</th>
+                    <th>Owner Email</th>
+                    <th>Bills / Sales</th>
+                    <th>Plan</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var b in Model.Businesses)
+                {
+                    <tr>
+                        <td>#@b.Id</td>
+                        <td>
+                            <strong>@b.Name</strong>
+                            <div class="small text-muted">GSTIN: @b.GSTIN</div>
+                        </td>
+                        <td>@b.OwnerEmail</td>
+                        <td>@b.InvoiceCount bills (₹@b.TotalSales.ToString("N0"))</td>
+                        <td>
+                            <form method="post" asp-page-handler="UpdatePlan">
+                                <input type="hidden" name="businessId" value="@b.Id" />
+                                <select name="planName" class="form-select form-select-sm" onchange="this.form.submit()">
+                                    <option value="Free" selected="@(b.PlanName == "Free")">Free</option>
+                                    <option value="Pro" selected="@(b.PlanName == "Pro")">Pro</option>
+                                    <option value="Enterprise" selected="@(b.PlanName == "Enterprise")">Enterprise</option>
+                                </select>
+                            </form>
+                        </td>
+                        <td>
+                            <span class="badge @(b.IsSuspended ? "bg-danger" : "bg-success")">
+                                @(b.IsSuspended ? "Suspended" : "Active")
+                            </span>
+                        </td>
+                        <td>
+                            <form method="post" asp-page-handler="ToggleSuspend">
+                                <input type="hidden" name="businessId" value="@b.Id" />
+                                <button class="btn btn-sm @(b.IsSuspended ? "btn-outline-success" : "btn-outline-danger")">
+                                    @(b.IsSuspended ? "Activate" : "Suspend")
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Stored AI Models Monitor -->
+<div class="card udyog-card">
+    <div class="card-header bg-body fw-bold">Stored AI Models (.onnx / .zip in SQL Database)</div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Business</th>
+                    <th>Model Label</th>
+                    <th>Engine / Source</th>
+                    <th>DB Size</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var m in Model.AllModels)
+                {
+                    <tr>
+                        <td>#@m.BusinessId</td>
+                        <td>
+                            <strong>@m.DisplayName</strong>
+                            <div class="small text-muted">@m.FileName</div>
+                        </td>
+                        <td>
+                            <span class="badge @(m.EngineType == "ONNX" ? "bg-success" : "bg-info text-dark")">@m.EngineType</span>
+                            <span class="small text-muted ms-1">@m.SourceType</span>
+                        </td>
+                        <td class="fw-semibold">
+                            @(m.SizeKb >= 1024 ? $"{Math.Round(m.SizeKb / 1024.0, 2)} MB" : $"{m.SizeKb} KB")
+                        </td>
+                        <td>
+                            <span class="badge @(m.IsActive ? "bg-success" : "bg-secondary")">
+                                @(m.IsActive ? "Active" : "Archived")
+                            </span>
+                        </td>
+                        <td class="small">@m.CreatedAt.ToString("dd MMM yyyy")</td>
+                        <td class="text-end">
+                            <form method="post" asp-page-handler="DeleteModel" onsubmit="return confirm('Delete this model from database?');">
+                                <input type="hidden" name="modelId" value="@m.Id" />
+                                <button class="btn btn-outline-danger btn-sm">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

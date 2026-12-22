@@ -1,0 +1,172 @@
+@page
+@model Udyog.Pages.Account.LoginModel
+@{
+    ViewData["Title"] = "Sign In or Create Business";
+    bool isRegister = Model.ActiveTab == "register";
+}
+
+<div class="auth-hero-bg d-flex align-items-center py-5">
+    <div class="container">
+        <div class="row justify-content-center align-items-center g-5">
+            <!-- Left Executive Value Proposition -->
+            <div class="col-lg-5">
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 mb-3">
+                    🇮🇳 Built for Indian Retail, Wholesale &amp; Pharma
+                </span>
+                <h1 class="fw-bold display-6 mb-3">
+                    Smart GST Billing &amp; <span class="text-primary">AI Sales Forecasting</span>
+                </h1>
+                <p class="text-muted mb-4">
+                    Everything you need to run your shop—from A4 &amp; thermal GST invoices with dynamic UPI QR codes to offline Android POS and custom ML sales predictions.
+                </p>
+
+                <div class="d-flex flex-column gap-3">
+                    <div class="feature-pill">
+                        <span class="fs-5">🧾</span>
+                        <div>
+                            <div class="fw-semibold small">Instant GST &amp; UPI QR Invoicing</div>
+                            <div class="text-muted small">Auto CGST/SGST &amp; IGST math across all 36 Indian states &amp; UTs.</div>
+                        </div>
+                    </div>
+                    <div class="feature-pill">
+                        <span class="fs-5">📈</span>
+                        <div>
+                            <div class="fw-semibold small">Dual-Engine AI Forecasting</div>
+                            <div class="text-muted small">Train on live invoices or upload custom Python (.onnx) &amp; ML.NET models.</div>
+                        </div>
+                    </div>
+                    <div class="feature-pill">
+                        <span class="fs-5">📱</span>
+                        <div>
+                            <div class="fw-semibold small">Offline-First Android App</div>
+                            <div class="text-muted small">Keep billing with zero internet and auto-sync when back online.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Auth Card -->
+            <div class="col-lg-6 col-md-9">
+                <div class="card udyog-card border-0">
+                    <div class="card-header bg-body pt-4 px-4 border-bottom-0">
+                        <ul class="nav nav-pills nav-fill bg-body-tertiary p-1 rounded-3" role="tablist">
+                            <li class="nav-item">
+                                <button class="nav-link fw-semibold @(!isRegister ? "active" : "")" data-bs-toggle="tab" data-bs-target="#loginPane" type="button">
+                                    Sign In
+                                </button>
+                            </li>
+                            <li class="nav-item">
+                                <button class="nav-link fw-semibold @(isRegister ? "active" : "")" data-bs-toggle="tab" data-bs-target="#registerPane" type="button">
+                                    Create Business Account
+                                </button>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="card-body p-4 tab-content">
+                        @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+                        {
+                            <div class="alert alert-danger py-2 small">@Model.ErrorMessage</div>
+                        }
+
+                        <!-- TAB 1: SIGN IN -->
+                        <div class="tab-pane fade @(!isRegister ? "show active" : "")" id="loginPane">
+                            <form method="post" asp-page-handler="Login">
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold small">Business Email</label>
+                                    <input asp-for="LoginEmail" id="loginEmail" type="email" class="form-control form-control-lg fs-6" placeholder="owner@yourbusiness.com" required />
+                                </div>
+                                <div class="mb-3">
+                                    <div class="d-flex justify-content-between">
+                                        <label class="form-label fw-semibold small">Password</label>
+                                        <a asp-page="/Account/ResetPassword" class="small text-decoration-none">Forgot password?</a>
+                                    </div>
+                                    <div class="input-group">
+                                        <input asp-for="LoginPassword" id="loginPwd" type="password" class="form-control form-control-lg fs-6" placeholder="Enter your password" required />
+                                        <button class="btn btn-outline-secondary" type="button" onclick="togglePwd('loginPwd', this)">Show</button>
+                                    </div>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center mb-4 small">
+                                    <div class="form-check">
+                                        <input asp-for="RememberMe" class="form-check-input" type="checkbox" />
+                                        <label class="form-check-label" asp-for="RememberMe">Keep me signed in (30 days)</label>
+                                    </div>
+                                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" onclick="fillAdminDemo()">
+                                        Demo Admin
+                                    </button>
+                                </div>
+                                <button type="submit" class="btn btn-udyog-primary w-100 py-2 fs-6">Sign In to Workspace →</button>
+                            </form>
+                        </div>
+
+                        <!-- TAB 2: REGISTER NEW BUSINESS -->
+                        <div class="tab-pane fade @(isRegister ? "show active" : "")" id="registerPane">
+                            <form method="post" asp-page-handler="Register">
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold small">Owner Full Name *</label>
+                                        <input asp-for="FullName" class="form-control" placeholder="Rajesh Sharma" required />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold small">Business / Shop Name *</label>
+                                        <input asp-for="BusinessName" class="form-control" placeholder="Sharma Traders" required />
+                                    </div>
+                                </div>
+
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold small">GSTIN (Optional)</label>
+                                        <input asp-for="GSTIN" class="form-control text-uppercase" maxlength="15" placeholder="29AABCU9603R1ZM" />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold small">Home State / UT (All 36) *</label>
+                                        <select asp-for="StateCode" class="form-select">
+                                            @foreach (var st in Udyog.Services.GstStatesHelper.AllStates)
+                                            {
+                                                <option value="@st.Code" selected="@(st.Code == "29")">@st.Code — @st.Name</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="mb-2">
+                                    <label class="form-label fw-semibold small">Merchant UPI ID (for QR Invoices)</label>
+                                    <input asp-for="UpiId" class="form-control" placeholder="yourshop@upi" />
+                                </div>
+
+                                <div class="mb-2">
+                                    <label class="form-label fw-semibold small">Email Address *</label>
+                                    <input asp-for="RegisterEmail" type="email" class="form-control" placeholder="owner@shop.com" required />
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold small">Create Password *</label>
+                                    <div class="input-group">
+                                        <input asp-for="RegisterPassword" id="regPwd" type="password" class="form-control" minlength="6" placeholder="Min 6 characters" required />
+                                        <button class="btn btn-outline-secondary" type="button" onclick="togglePwd('regPwd', this)">Show</button>
+                                    </div>
+                                </div>
+
+                                <button type="submit" class="btn btn-success w-100 py-2 fw-semibold">
+                                    Launch Free Business Workspace
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function togglePwd(id, btn) {
+        const el = document.getElementById(id);
+        el.type = el.type === "password" ? "text" : "password";
+        btn.innerText = el.type === "password" ? "Show" : "Hide";
+    }
+    function fillAdminDemo() {
+        document.getElementById("loginEmail").value = "admin@udyog.app";
+        document.getElementById("loginPwd").value = "Admin@12345";
+    }
+</script>

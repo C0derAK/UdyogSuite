@@ -1,0 +1,171 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
+using Udyog.Data;
+using Udyog.Models;
+
+namespace Udyog.Pages.Account;
+
+public class LoginModel : PageModel
+{
+    private readonly AppDbContext _db;
+    private readonly PasswordHasher<AppUser> _hasher = new();
+
+    public LoginModel(AppDbContext db) => _db = db;
+
+    // Login Inputs
+    [BindProperty] public string LoginEmail { get; set; } = string.Empty;
+    [BindProperty] public string LoginPassword { get; set; } = string.Empty;
+    [BindProperty] public bool RememberMe { get; set; } = true;
+
+    // Registration Inputs
+    [BindProperty] public string FullName { get; set; } = string.Empty;
+    [BindProperty] public string BusinessName { get; set; } = string.Empty;
+    [BindProperty] public string? GSTIN { get; set; }
+    [BindProperty] public string StateCode { get; set; } = "29";
+    [BindProperty] public string UpiId { get; set; } = string.Empty;
+    [BindProperty] public string RegisterEmail { get; set; } = string.Empty;
+    [BindProperty] public string RegisterPassword { get; set; } = string.Empty;
+
+    public string ActiveTab { get; set; } = "login";
+    public string? ErrorMessage { get; set; }
+
+    // Greeting Popup Triggers passed across redirect via TempData
+    [TempData] public string? PopupType { get; set; }
+    [TempData] public string? PopupUserName { get; set; }
+    [TempData] public string? PopupBusinessName { get; set; }
+
+    public IActionResult OnGet(string? tab = "login")
+    {
+        if (User.Identity?.IsAuthenticated == true)
+        {
+            return User.IsInRole("SuperAdmin")
+                ? RedirectToPage("/Admin/Dashboard")
+                : RedirectToPage("/Dashboard");
+        }
+        ActiveTab = tab == "register" ? "register" : "login";
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostLoginAsync(string? returnUrl = null)
+    {
+        ActiveTab = "login";
+        var email = LoginEmail.Trim().ToLowerInvariant();
+        var user = await _db.Users.Include(u => u.Business)
+            .FirstOrDefaultAsync(u => u.Email.ToLower() == email);
+
+        if (user == null || _hasher.VerifyHashedPassword(user, user.PasswordHash, LoginPassword) == PasswordVerificationResult.Failed)
+        {
+            ErrorMessage = "Invalid email or password.";
+            return Page();
+        }
+
+        if (!user.IsActive || user.Business?.IsSuspended == true)
+        {
+            ErrorMessage = "Your account or business workspace is suspended. Contact Udyog Support.";
+            return Page();
+        }
+
+        await SignInUserAsync(user, RememberMe);
+
+        // Trigger Welcome Modal
+        PopupType = "welcome";
+        PopupUserName = user.FullName;
+        PopupBusinessName = user.Business?.Name ?? "Udyog Workspace";
+
+        if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+            return LocalRedirect(returnUrl);
+
+        return user.Role == "SuperAdmin"
+            ? RedirectToPage("/Admin/Dashboard")
+            : RedirectToPage("/Dashboard");
+    }
+
+    public async Task<IActionResult> OnPostRegisterAsync()
+    {
+        ActiveTab = "register";
+        var email = RegisterEmail.Trim().ToLowerInvariant();
+
+        if (await _db.Users.AnyAsync(u => u.Email.ToLower() == email))
+        {
+            ErrorMessage = "An account with this email already exists.";
+            return Page();
+        }
+
+        await using var tx = await _db.Database.BeginTransactionAsync();
+
+        var biz = new Models.Business
+        {
+            Name = BusinessName.Trim(),
+            GSTIN = string.IsNullOrWhiteSpace(GSTIN) ? "URP" : GSTIN.Trim().ToUpperInvariant(),
+            StateCode = string.IsNullOrWhiteSpace(StateCode) ? "29" : StateCode.Trim(),
+            UpiId = string.IsNullOrWhiteSpace(UpiId) ? "merchant@upi" : UpiId.Trim(),
+            PlanName = "Free"
+        };
+        _db.Businesses.Add(biz);
+        await _db.SaveChangesAsync();
+
+        var user = new AppUser
+        {
+            FullName = FullName.Trim(),
+            Email = email,
+            Role = "Owner",
+            IsActive = true,
+            BusinessId = biz.Id
+        };
+        user.PasswordHash = _hasher.HashPassword(user, RegisterPassword);
+        _db.Users.Add(user);
+
+        _db.Parties.Add(new Party
+        {
+            BusinessId = biz.Id,
+            Name = "Walk-in Cash Customer",
+            StateCode = biz.StateCode,
+            PartyType = "Customer"
+        });
+
+        await _db.SaveChangesAsync();
+        await tx.CommitAsync();
+
+        await SignInUserAsync(user, true);
+
+        // Trigger Welcome Modal for newly registered shopkeeper
+        PopupType = "welcome";
+        PopupUserName = user.FullName;
+        PopupBusinessName = biz.Name;
+
+        return RedirectToPage("/Business/Settings");
+    }
+
+    public async Task<IActionResult> OnPostLogoutAsync()
+    {
+        var userName = User.Identity?.Name ?? "User";
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+
+        // Trigger Goodbye Modal on login page
+        PopupType = "goodbye";
+        PopupUserName = userName;
+        return RedirectToPage("/Account/Login");
+    }
+
+    private async Task SignInUserAsync(AppUser user, bool rememberMe)
+    {
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new(ClaimTypes.Name, user.FullName),
+            new(ClaimTypes.Email, user.Email),
+            new(ClaimTypes.Role, user.Role),
+            new("BusinessId", user.BusinessId.ToString())
+        };
+        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+        await HttpContext.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            new ClaimsPrincipal(identity),
+            new AuthenticationProperties { IsPersistent = rememberMe, ExpiresUtc = DateTimeOffset.UtcNow.AddDays(30) });
+    }
+}

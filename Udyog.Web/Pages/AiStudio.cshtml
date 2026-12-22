@@ -1,0 +1,148 @@
+@page
+@model Udyog.Pages.AiStudioModel
+@{
+    ViewData["Title"] = "AI Sales Forecasting Studio";
+}
+
+<div class="row align-items-center g-2 mb-3">
+    <div class="col-12 col-lg-7">
+        <h4 class="fw-bold mb-0">AI Sales Prediction &amp; Forecasting Studio</h4>
+        <span class="text-muted small">Train on live GST bills, upload datasets, or plug in Python ONNX / ML.NET models</span>
+    </div>
+    <div class="col-12 col-lg-5 d-flex flex-wrap justify-content-lg-end gap-2">
+        <a asp-page-handler="ExportTrainingCsv" class="btn btn-outline-primary btn-sm">
+            📥 Export Training CSV
+        </a>
+        <div class="btn-group btn-group-sm">
+            <a asp-page-handler="Download" asp-route-format="csv" asp-route-days="@Model.ForecastDays" class="btn btn-outline-secondary">CSV</a>
+            <a asp-page-handler="Download" asp-route-format="xlsx" asp-route-days="@Model.ForecastDays" class="btn btn-outline-success">Excel</a>
+            <a asp-page-handler="Download" asp-route-format="pdf" asp-route-days="@Model.ForecastDays" class="btn btn-outline-danger">PDF</a>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert alert-info py-2 small">@Model.StatusMessage</div>
+}
+
+<!-- 3 Responsive Training & Model Upload Cards (Stacks on Mobile, 3-Col on Tablet/Laptop) -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-md-4">
+        <div class="card udyog-card h-100">
+            <div class="card-body d-flex flex-column">
+                <h6 class="fw-bold">1. Train from Billing Data</h6>
+                <p class="small text-muted flex-grow-1">Uses your live GST invoices in SQL to train a fresh ML.NET forecasting model.</p>
+                <form method="post" asp-page-handler="TrainFromDb">
+                    <button class="btn btn-udyog-primary w-100">Train on Live Invoices</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-4">
+        <div class="card udyog-card h-100">
+            <div class="card-body d-flex flex-column">
+                <h6 class="fw-bold">2. Train from CSV / Excel</h6>
+                <p class="small text-muted mb-2">Upload a <code>.csv</code> or <code>.xlsx</code> file with <code>Date</code> and <code>TotalSales</code> columns.</p>
+                <form method="post" enctype="multipart/form-data" asp-page-handler="TrainFromFile" class="mt-auto">
+                    <input type="file" name="salesDataFile" accept=".csv,.xlsx" class="form-control form-control-sm mb-2" required />
+                    <button class="btn btn-success w-100 fw-semibold">Upload Data &amp; Train</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-4">
+        <div class="card udyog-card h-100">
+            <div class="card-body d-flex flex-column">
+                <h6 class="fw-bold">3. Upload AI Model (.onnx / .zip)</h6>
+                <p class="small text-muted mb-2">Upload a Python-trained <code>.onnx</code> or ML.NET <code>.zip</code> model directly into SQL.</p>
+                <form method="post" enctype="multipart/form-data" asp-page-handler="UploadModel" class="mt-auto">
+                    <input type="text" name="customLabel" placeholder="Label (e.g. Python RandomForest)" class="form-control form-control-sm mb-1" />
+                    <input type="file" name="modelFile" accept=".onnx,.zip" class="form-control form-control-sm mb-2" required />
+                    <button class="btn btn-dark w-100 fw-semibold">Upload &amp; Activate Model</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Responsive Forecast Chart Card -->
+<div class="card udyog-card">
+    <div class="card-header bg-body">
+        <div class="row align-items-center g-2">
+            <div class="col-12 col-xl-7">
+                <form method="get" class="row g-2 align-items-center">
+                    <div class="col-12 col-sm-auto">
+                        <label class="small fw-bold mb-0">Active Model:</label>
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-5">
+                        <select name="SelectedModelId" class="form-select form-select-sm" onchange="this.form.submit()">
+                            @if (!Model.AvailableModels.Any())
+                            {
+                                <option value="">-- Train or Upload Above --</option>
+                            }
+                            @foreach (var m in Model.AvailableModels)
+                            {
+                                <option value="@m.Id" selected="@(Model.SelectedModelId == m.Id || (!Model.SelectedModelId.HasValue && m.IsActive))">
+                                    @m.DisplayName [@m.EngineType]
+                                </option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-12 col-sm-4 col-md-4">
+                        <select name="ForecastDays" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="7" selected="@(Model.ForecastDays == 7)">Next 7 Days</option>
+                            <option value="14" selected="@(Model.ForecastDays == 14)">Next 14 Days</option>
+                            <option value="30" selected="@(Model.ForecastDays == 30)">Next 30 Days</option>
+                        </select>
+                    </div>
+                </form>
+            </div>
+
+            <div class="col-12 col-xl-5 d-flex flex-wrap justify-content-xl-end align-items-center gap-2 gap-sm-3">
+                <span class="small fw-semibold"><span style="color:#0f62fe;">●</span> Actual</span>
+                <span class="small fw-semibold"><span style="color:#10b981;">●</span> Predicted</span>
+                <span class="badge bg-success fs-6">
+                    Total: ₹@Model.Predictions.Sum(p => p.PredictedAmount).ToString("N2")
+                </span>
+            </div>
+        </div>
+    </div>
+    <div class="card-body">
+        <canvas id="forecastChart"></canvas>
+    </div>
+</div>
+
+<script src="~/lib/chart.umd.min.js"></script>
+<script>
+    const histLabels = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.HistoricalSales.TakeLast(15).Select(h => h.Date.ToString("dd MMM"))));
+    const histValues = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.HistoricalSales.TakeLast(15).Select(h => h.TotalSales)));
+    const predLabels = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Predictions.Select(p => p.Date.ToString("dd MMM"))));
+    const predValues = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Predictions.Select(p => p.PredictedAmount)));
+
+    new Chart(document.getElementById('forecastChart'), {
+        type: 'line',
+        data: {
+            labels: [...histLabels, ...predLabels],
+            datasets: [
+                {
+                    label: 'Actual Billing Sales (₹)',
+                    data: [...histValues, ...Array(predValues.length).fill(null)],
+                    borderColor: '#0f62fe',
+                    backgroundColor: 'rgba(15, 98, 254, 0.1)',
+                    fill: true,
+                    tension: 0.3
+                },
+                {
+                    label: 'AI Predicted Sales (₹)',
+                    data: [...Array(histValues.length).fill(null), ...predValues],
+                    borderColor: '#10b981',
+                    borderDash: [6, 6],
+                    tension: 0.3
+                }
+            ]
+        }
+    });
+</script>

@@ -1,0 +1,195 @@
+@page
+@model Udyog.Pages.Invoices.CreateModel
+@inject Udyog.Services.BusinessThemeService ThemeService
+@{
+    ViewData["Title"] = "Create GST Invoice";
+    var ui = await ThemeService.GetCurrentUiAsync();
+}
+
+<style>
+    @@media print {
+        body * { visibility: hidden; }
+        #printableReceipt, #printableReceipt * { visibility: visible; }
+        #printableReceipt { position: absolute; left: 0; top: 0; width: 100%; border: none !important; }
+        body.thermal-mode #printableReceipt { width: 80mm; font-size: 11px; }
+        .no-print { display: none !important; }
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-3 no-print">
+    <h4 class="fw-bold mb-0">GST Billing &amp; POS Counter</h4>
+    @if (Model.SavedInvoice != null)
+    {
+        <div class="btn-group">
+            <button type="button" class="btn btn-udyog-primary" onclick="printReceipt('a4')">Print A4 Invoice</button>
+            <button type="button" class="btn btn-dark" onclick="printReceipt('thermal')">Print 80mm Thermal</button>
+            <a asp-page="/Invoices/Create" class="btn btn-outline-secondary">+ New Bill</a>
+        </div>
+    }
+</div>
+
+@if (Model.SavedInvoice == null)
+{
+    <form method="post" class="card udyog-card p-4 no-print">
+        <div class="row g-3 mb-3">
+            <div class="col-md-6">
+                <label class="form-label fw-semibold small">Select @ui.PartyLabel</label>
+                <select asp-for="SelectedPartyId" id="partySelect" class="form-select" onchange="recalcAll()">
+                    @foreach (var p in Model.Parties)
+                    {
+                        <option value="@p.Id" data-state="@p.StateCode">@p.Name (@p.Phone) — State: @p.StateCode</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-semibold small">Amount Paid Now (₹)</label>
+                <input asp-for="AmountPaid" type="number" step="0.01" class="form-control" value="0" />
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-bordered align-middle" id="itemsTable">
+                <thead class="table-light">
+                    <tr>
+                        <th>@ui.ItemLabel</th>
+                        <th style="width:110px">Qty</th>
+                        <th style="width:140px">Rate (₹)</th>
+                        <th style="width:110px">GST %</th>
+                        <th style="width:150px">Total (₹)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (int i = 0; i < 4; i++)
+                    {
+                        <tr>
+                            <td>
+                                <select name="Lines[@i].ItemId" class="form-select item-select" onchange="onItemChange(this)">
+                                    <option value="0">-- Choose @ui.ItemLabel --</option>
+                                    @foreach (var item in Model.Items)
+                                    {
+                                        <option value="@item.Id" data-price="@item.SalePrice" data-tax="@item.TaxRate">
+                                            @item.Name (Stock: @item.StockQty @item.Unit)
+                                        </option>
+                                    }
+                                </select>
+                            </td>
+                            <td><input name="Lines[@i].Qty" type="number" step="0.01" value="1" class="form-control qty-input" oninput="recalcAll()" /></td>
+                            <td><input name="Lines[@i].Rate" type="number" step="0.01" value="0" class="form-control rate-input" oninput="recalcAll()" /></td>
+                            <td><input name="Lines[@i].TaxRate" type="number" step="0.01" value="18" class="form-control tax-input" oninput="recalcAll()" /></td>
+                            <td class="fw-bold row-total">₹ 0.00</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center mt-3 gap-2">
+            <div id="taxSummary" class="text-muted small">CGST: ₹0.00 | SGST: ₹0.00 | IGST: ₹0.00</div>
+            <div>
+                <span class="fs-5 fw-bold me-3">Grand Total: <span id="grandTotal">₹ 0.00</span></span>
+                <button type="submit" class="btn btn-udyog-primary px-4">Save &amp; Generate UPI Bill</button>
+            </div>
+        </div>
+    </form>
+}
+else
+{
+    <div id="printableReceipt" class="card udyog-card p-4 bg-white text-dark">
+        <div class="d-flex justify-content-between border-bottom pb-3">
+            <div>
+                <h4 class="fw-bold mb-0">@Model.CurrentBusiness.Name</h4>
+                <div class="small">GSTIN: @Model.CurrentBusiness.GSTIN | State: @Model.CurrentBusiness.StateCode</div>
+                <div class="small">@Model.CurrentBusiness.Address</div>
+            </div>
+            <div class="text-end">
+                <span class="badge bg-dark">TAX INVOICE</span>
+                <div class="fw-bold mt-1">@Model.SavedInvoice.InvoiceNumber</div>
+                <div class="small">Date: @Model.SavedInvoice.InvoiceDate.ToLocalTime().ToString("dd MMM yyyy")</div>
+            </div>
+        </div>
+
+        <div class="my-3 small">
+            <strong>Billed To:</strong> @Model.SavedInvoice.Party?.Name (@Model.SavedInvoice.Party?.Phone)<br />
+            <strong>Place of Supply:</strong> State Code @Model.SavedInvoice.PlaceOfSupplyStateCode
+        </div>
+
+        <table class="table table-sm table-bordered">
+            <thead>
+                <tr>
+                    <th>@ui.ItemLabel</th>
+                    <th>Qty</th>
+                    <th>Taxable</th>
+                    <th>GST</th>
+                    <th class="text-end">Amount</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var line in Model.SavedInvoice.Items)
+                {
+                    <tr>
+                        <td>@line.ItemName</td>
+                        <td>@line.Qty</td>
+                        <td>₹@line.TaxableValue.ToString("N2")</td>
+                        <td>@line.TaxRate%</td>
+                        <td class="text-end">₹@line.LineTotal.ToString("N2")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <div class="row mt-3 align-items-center">
+            <div class="col-6 text-center">
+                <img src="data:image/png;base64,@Model.UpiQrBase64" alt="UPI QR" style="width:130px;height:130px;" />
+                <div class="small fw-bold mt-1">Scan to Pay via UPI</div>
+                <div class="text-muted" style="font-size:11px;">@Model.CurrentBusiness.UpiId</div>
+            </div>
+            <div class="col-6 text-end small">
+                <div>SubTotal: <strong>₹@Model.SavedInvoice.SubTotal.ToString("N2")</strong></div>
+                @if (Model.SavedInvoice.TotalIGST > 0)
+                {
+                    <div>IGST: <strong>₹@Model.SavedInvoice.TotalIGST.ToString("N2")</strong></div>
+                }
+                else
+                {
+                    <div>CGST: <strong>₹@Model.SavedInvoice.TotalCGST.ToString("N2")</strong></div>
+                    <div>SGST: <strong>₹@Model.SavedInvoice.TotalSGST.ToString("N2")</strong></div>
+                }
+                <div class="fs-5 fw-bold border-top pt-1 mt-1">Grand Total: ₹@Model.SavedInvoice.GrandTotal.ToString("N2")</div>
+                <div class="text-danger">Balance Due: ₹@Model.SavedInvoice.BalanceDue.ToString("N2")</div>
+            </div>
+        </div>
+    </div>
+}
+
+<script>
+    const bizState = "@Model.CurrentBusiness.StateCode";
+    function onItemChange(sel) {
+        const opt = sel.options[sel.selectedIndex];
+        const row = sel.closest("tr");
+        row.querySelector(".rate-input").value = opt.dataset.price || 0;
+        row.querySelector(".tax-input").value = opt.dataset.tax || 18;
+        recalcAll();
+    }
+    function recalcAll() {
+        const partyOpt = document.getElementById("partySelect").selectedOptions[0];
+        const intra = partyOpt && partyOpt.dataset.state === bizState;
+        let sub = 0, tax = 0;
+        document.querySelectorAll("#itemsTable tbody tr").forEach(tr => {
+            const qty = parseFloat(tr.querySelector(".qty-input").value) || 0;
+            const rate = parseFloat(tr.querySelector(".rate-input").value) || 0;
+            const gst = parseFloat(tr.querySelector(".tax-input").value) || 0;
+            const base = qty * rate;
+            const t = base * (gst / 100);
+            sub += base; tax += t;
+            tr.querySelector(".row-total").innerText = "₹ " + (base + t).toFixed(2);
+        });
+        document.getElementById("taxSummary").innerText = intra
+            ? `CGST: ₹${(tax/2).toFixed(2)} | SGST: ₹${(tax/2).toFixed(2)} | IGST: ₹0.00`
+            : `CGST: ₹0.00 | SGST: ₹0.00 | IGST: ₹${tax.toFixed(2)}`;
+        document.getElementById("grandTotal").innerText = "₹ " + Math.round(sub + tax).toFixed(2);
+    }
+    function printReceipt(mode) {
+        document.body.classList.toggle("thermal-mode", mode === "thermal");
+        window.print();
+    }
+</script>

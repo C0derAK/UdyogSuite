@@ -1,0 +1,233 @@
+﻿@inject Udyog.Services.BusinessThemeService ThemeService
+@inject Udyog.Data.AppDbContext Db
+@{
+    var isAuth = User.Identity?.IsAuthenticated == true;
+    var ui = isAuth ? await ThemeService.GetCurrentUiAsync() : null;
+    var currentPath = Context.Request.Path.Value ?? "";
+
+    var popupType = TempData["PopupType"] as string;
+    var popupUser = TempData["PopupUserName"] as string;
+    var popupBiz = TempData["PopupBusinessName"] as string;
+    var platformCfg = !string.IsNullOrEmpty(popupType)
+        ? Db.PlatformSettings.FirstOrDefault() ?? new Udyog.Models.PlatformSetting()
+        : null;
+}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="@(ui?.DefaultMode ?? "light")" id="udyogHtml">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] — Udyog Business Suite</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/udyog-pro.css" asp-append-version="true" />
+    @if (ui != null)
+    {
+        <style>
+            :root {
+                --udyog-primary: @ui.BrandColor;
+                --udyog-sidebar: @ui.SidebarBg;
+            }
+        </style>
+    }
+</head>
+<body class="bg-body-tertiary">
+
+@if (!isAuth)
+{
+    <nav class="navbar bg-body border-bottom px-3 px-md-4 py-2">
+        <div class="container">
+            <a class="navbar-brand fw-bold d-flex align-items-center gap-2" asp-page="/Account/Login">
+                <span class="badge bg-primary px-2 py-1 fs-6">U</span>
+                <span class="fs-4">Udyog</span>
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle small d-none d-sm-inline">ERP + AI</span>
+            </a>
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="toggleColorMode()">🌓</button>
+                <a asp-page="/Account/Login" asp-route-tab="login" class="btn btn-outline-primary btn-sm px-2 px-sm-3">Sign In</a>
+                <a asp-page="/Account/Login" asp-route-tab="register" class="btn btn-udyog-primary btn-sm px-2 px-sm-3">Start Free</a>
+            </div>
+        </div>
+    </nav>
+    <main>@RenderBody()</main>
+}
+else
+{
+    <!-- Mobile/Tablet Slide-Over Backdrop -->
+    <div class="udyog-backdrop no-print" id="udyogBackdrop" onclick="toggleSidebar()"></div>
+
+    <div class="udyog-wrapper">
+        <aside class="udyog-sidebar p-3 d-flex flex-column no-print" id="udyogSidebar">
+            <div class="d-flex align-items-center justify-content-between mb-4 px-2 pt-1">
+                <div class="min-w-0">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="fs-4 fw-bold text-white">Udyog</span>
+                        <span class="badge" style="background-color:@ui!.BrandColor">@ui.IndustryPreset</span>
+                    </div>
+                    <div class="small text-secondary text-truncate mt-1">@ui.BusinessName</div>
+                </div>
+                <button class="btn btn-sm btn-outline-secondary d-lg-none" onclick="toggleSidebar()">✕</button>
+            </div>
+
+            <nav class="nav flex-column flex-grow-1">
+                <div class="text-uppercase text-secondary fw-bold px-2 mb-2" style="font-size:11px;letter-spacing:0.06em;">Workspace</div>
+                <a class="nav-link @(currentPath.Equals("/Dashboard", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-page="/Dashboard">
+                    <span>📊</span> Sales &amp; GST Dashboard
+                </a>
+                <a class="nav-link @(currentPath.Contains("/Invoices") ? "active" : "")" asp-page="/Invoices/Create">
+                    <span>🧾</span> GST Billing &amp; POS
+                </a>
+                <a class="nav-link @(currentPath.Contains("/AiStudio") ? "active" : "")" asp-page="/AiStudio">
+                    <span>📈</span> AI Sales Forecast
+                </a>
+                <a class="nav-link @(currentPath.Contains("/Business/Settings") ? "active" : "")" asp-page="/Business/Settings">
+                    <span>⚙️</span> Business &amp; Theme Setup
+                </a>
+
+                @if (User.IsInRole("SuperAdmin"))
+                {
+                    <div class="text-uppercase text-warning fw-bold px-2 mt-4 mb-2" style="font-size:11px;letter-spacing:0.06em;">Platform Admin</div>
+                    <a class="nav-link text-warning @(currentPath.Contains("/Admin") ? "active" : "")" asp-page="/Admin/Dashboard">
+                        <span>🛡️</span> Super Admin Console
+                    </a>
+                }
+            </nav>
+
+            <div class="border-top border-secondary pt-3 mt-3">
+                <button type="button" class="btn btn-outline-light btn-sm w-100 mb-2" onclick="toggleColorMode()">
+                    🌓 Switch Light / Dark
+                </button>
+                <form method="post" asp-page="/Account/Login" asp-page-handler="Logout" class="m-0">
+                    <button type="submit" class="btn btn-outline-danger btn-sm w-100 fw-semibold">
+                        Sign Out
+                    </button>
+                </form>
+            </div>
+        </aside>
+
+        <div class="udyog-main">
+            <header class="bg-body border-bottom px-3 px-md-4 py-2 d-flex justify-content-between align-items-center gap-2 no-print">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <button class="btn btn-outline-secondary btn-sm d-lg-none flex-shrink-0" onclick="toggleSidebar()">☰</button>
+                    <span class="fw-semibold small text-truncate">@ui!.BusinessName</span>
+                    <span class="text-muted small d-none d-md-inline">/ @ViewData["Title"]</span>
+                </div>
+
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <a asp-page="/Invoices/Create" class="btn btn-udyog-primary btn-sm px-2 px-sm-3">+ New Bill</a>
+                    <div class="dropdown">
+                        <button class="btn btn-outline-secondary btn-sm dropdown-toggle text-truncate" style="max-width:150px;" type="button" data-bs-toggle="dropdown">
+                            👤 @User.Identity!.Name
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                            <li><a class="dropdown-item small" asp-page="/Business/Settings">Business &amp; Theme Setup</a></li>
+                            <li><a class="dropdown-item small" asp-page="/Account/ResetPassword">Change / Reset Password</a></li>
+                            <li><hr class="dropdown-divider" /></li>
+                            <li>
+                                <form method="post" asp-page="/Account/Login" asp-page-handler="Logout" class="m-0 px-2">
+                                    <button type="submit" class="btn btn-danger btn-sm w-100">Sign Out</button>
+                                </form>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </header>
+
+            <main class="p-3 p-md-4 flex-grow-1">
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+}
+
+<!-- EXECUTIVE WELCOME & GOODBYE GREETING MODAL -->
+@if (!string.IsNullOrEmpty(popupType) && platformCfg != null)
+{
+    <div class="modal fade" id="udyogGreetingModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered mx-3 mx-sm-auto" style="max-width: 430px;">
+            <div class="modal-content udyog-card shadow-lg overflow-hidden">
+                @if (popupType == "welcome")
+                {
+                    <div class="bg-body-secondary" style="height:4px;">
+                        <div class="udyog-auto-progress" style="background: var(--udyog-primary, #0f62fe);"></div>
+                    </div>
+                    <div class="modal-body p-4 text-center">
+                        <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
+                             style="width:56px;height:56px;background:rgba(15,98,254,0.12);font-size:26px;">
+                            🙏
+                        </div>
+                        <div class="mb-2">
+                            <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-3 py-1">
+                                🏢 @popupBiz
+                            </span>
+                        </div>
+                        <h4 class="fw-bold mb-1">@platformCfg.WelcomeTitle</h4>
+                        <p class="fw-semibold text-primary mb-2">Namaste, @popupUser</p>
+                        <p class="text-muted small mb-3">@platformCfg.WelcomeSubtitle</p>
+                        <div class="d-flex align-items-center justify-content-center gap-2 text-success small fw-semibold">
+                            <span class="spinner-border spinner-border-sm" role="status"></span>
+                            <span>Opening your workspace...</span>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div style="height:5px; background: linear-gradient(90deg, #10b981, #059669);"></div>
+                    <div class="modal-body p-4 text-center">
+                        <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
+                             style="width:56px;height:56px;background:rgba(16,185,129,0.12);font-size:26px;">
+                            🔒
+                        </div>
+                        <div class="mb-2">
+                            <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-1">
+                                ✓ Signed Out Safely
+                            </span>
+                        </div>
+                        <h4 class="fw-bold mb-1">Goodbye, @popupUser</h4>
+                        <p class="text-muted small mb-3">@platformCfg.LogoutMessage</p>
+                        <div class="rounded-3 bg-body-tertiary border p-2 mb-3 small text-muted">
+                            Session ended at <strong>@DateTime.UtcNow.AddHours(5.5).ToString("hh:mm tt") IST</strong>
+                        </div>
+                        <button type="button" class="btn btn-udyog-primary w-100 py-2" data-bs-dismiss="modal">
+                            Back to Sign In
+                        </button>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    const savedTheme = localStorage.getItem('udyog-theme');
+    if (savedTheme) document.getElementById('udyogHtml').setAttribute('data-bs-theme', savedTheme);
+
+    function toggleColorMode() {
+        const html = document.getElementById('udyogHtml');
+        const next = html.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
+        html.setAttribute('data-bs-theme', next);
+        localStorage.setItem('udyog-theme', next);
+    }
+
+    function toggleSidebar() {
+        document.getElementById('udyogSidebar')?.classList.toggle('show');
+        document.getElementById('udyogBackdrop')?.classList.toggle('show');
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+        const modalEl = document.getElementById("udyogGreetingModal");
+        if (modalEl && window.bootstrap) {
+            const greetingModal = new bootstrap.Modal(modalEl);
+            greetingModal.show();
+            @if (popupType == "welcome")
+            {
+                <text>
+                setTimeout(() => greetingModal.hide(), 2600);
+                </text>
+            }
+        }
+    });
+</script>
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>
