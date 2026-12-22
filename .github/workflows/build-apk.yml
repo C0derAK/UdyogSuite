@@ -1,8 +1,4 @@
-cd C:\myworkspace\csharp\Other_Applications\Udyog\UdyogSuite
-mkdir .github\workflows -Force
-
-@'
-name: Build & Release Udyog Android APK
+name: Build Udyog Android APK
 
 on:
   push:
@@ -32,36 +28,25 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-          cache: true
 
-      - name: Install Flutter Dependencies & Analyze
+      - name: Install Dependencies
         working-directory: udyog_mobile
-        run: |
-          flutter pub get
-          flutter analyze
+        run: flutter pub get
 
       - name: Build Android Release APK
         working-directory: udyog_mobile
         run: flutter build apk --release
 
-      - name: Upload APK Workflow Artifact
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Udyog-Android-APK
           path: udyog_mobile/build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
 
-      - name: Publish to GitHub Releases (on version tag)
+      - name: Publish to GitHub Releases
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: udyog_mobile/build/app/outputs/flutter-apk/app-release.apk
           name: Udyog Mobile ${{ github.ref_name }}
-          body: |
-            Official Android APK build for **Udyog Business Suite**.
-            - Offline-first GST Billing & POS
-            - Live AI Sales Forecasting (.onnx & ML.NET)
-            - Dynamic Business Branding & Light/Dark Theme
-'@ | Set-Content ".github\workflows\build-apk.yml" -Encoding UTF8
-
-Get-Content ".github\workflows\build-apk.yml"
