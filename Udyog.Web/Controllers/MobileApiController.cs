@@ -86,16 +86,17 @@ public class MobileApiController : ControllerBase
     }
 
     [HttpGet("catalog")]
-    public async Task<IActionResult> GetCatalog()
-    {
-        int bizId = _tenant.GetCurrentBusinessId();
-        var items = await _db.Items
-            .Where(i => i.BusinessId == bizId)
-            .OrderBy(i => i.Name)
-            .Select(i => new { i.Id, i.Name, i.HsnCode, i.SalePrice, i.TaxRate, i.StockQty, i.Unit })
-            .ToListAsync();
-        return Ok(items);
-    }
+        public async Task<IActionResult> GetCatalog()
+        {
+            int bizId = _tenant.GetCurrentBusinessId();
+            var items = await _db.Items
+                .Where(i => i.BusinessId == bizId)
+                .OrderBy(i => i.Name)
+                .Select(i => new { i.Id, i.Name, hsnCode = "", i.SalePrice, i.TaxRate, i.StockQty, i.Unit })
+                .ToListAsync();
+            return Ok(items);
+        }
+
 
     public class MobileInvoicePayload
     {
@@ -122,10 +123,11 @@ public class MobileApiController : ControllerBase
 
         foreach (var p in batch)
         {
+            var clientGuid = Guid.TryParse(p.ClientUuid, out var parsed) ? parsed : Guid.NewGuid();
             var inv = new Invoice
             {
                 BusinessId = bizId,
-                ClientUuid = p.ClientUuid,
+                ClientUuid = clientGuid,
                 PartyId = p.PartyId,
                 AmountPaid = p.AmountPaid,
                 Items = p.Items.Select(l => new InvoiceItem
@@ -137,8 +139,8 @@ public class MobileApiController : ControllerBase
                 }).ToList()
             };
             var created = await _billing.CreateSaleInvoiceAsync(inv);
-            syncedUuids.Add(created.ClientUuid);
-            synced.Add(new { created.ClientUuid, created.InvoiceNumber, created.GrandTotal });
+            syncedUuids.Add(created.ClientUuid.ToString());
+            synced.Add(new { clientUuid = created.ClientUuid.ToString(), created.InvoiceNumber, created.GrandTotal });
         }
         return Ok(new { syncedCount = synced.Count, syncedUuids, invoices = synced });
     }
@@ -156,7 +158,22 @@ public class MobileApiController : ControllerBase
         if (model == null)
             return Ok(new { modelName = "None", engine = "None", predictedTotal = 0, daily = Array.Empty<object>() });
 
-        var predictions = await _forecast.PredictNextDaysAsync(bizId, model, Math.Clamp(days, 1, 30));
+        var rawSales = (await _db.Invoices
+            .Where(i => i.BusinessId == bizId)
+            .ToListAsync())
+            .GroupBy(i => i.InvoiceDate.Date)
+            .OrderBy(g => g.Key)
+            .Select(g => (g.Key, (float)g.Sum(x => x.GrandTotal)))
+            .ToList();
+
+        var history = _forecast.BuildFeatures(rawSales);
+        var predictions = _forecast.PredictNextDaysFromBytes(
+            model.ModelBytes,
+            model.EngineType,
+            model.DisplayName,
+            history,
+            Math.Clamp(days, 1, 30));
+
         return Ok(new
         {
             model.DisplayName,
