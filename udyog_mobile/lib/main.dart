@@ -100,18 +100,28 @@ class _UdyogAppState extends State<UdyogApp> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Center(
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(20),
+                              child: Container(
+                                width: 84,
+                                height: 84,
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(20),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.14),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
                                 child: Image.asset(
                                   'assets/images/udyog-logo.png',
-                                  width: 84,
-                                  height: 84,
                                   fit: BoxFit.contain,
-                                  errorBuilder: (_, _, _) => Container(
-                                    height: 84,
-                                    width: 84,
-                                    color: const Color(0xFF0F62FE).withValues(alpha: 0.12),
-                                    child: const Icon(Icons.storefront_rounded, size: 44, color: Color(0xFF0F62FE)),
+                                  errorBuilder: (_, _, _) => const Icon(
+                                    Icons.storefront_rounded,
+                                    size: 44,
+                                    color: Color(0xFF0F62FE),
                                   ),
                                 ),
                               ),

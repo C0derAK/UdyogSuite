@@ -28,7 +28,7 @@ flutter_launcher_icons:
   android: true
   ios: false
   image_path: "assets/images/udyog-logo.png"
-  adaptive_icon_background: "#0F62FE"
+  adaptive_icon_background: "#FFFFFF"
   adaptive_icon_foreground: "assets/images/udyog-logo.png"
 
 flutter:

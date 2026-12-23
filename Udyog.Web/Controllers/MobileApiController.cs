@@ -14,93 +14,156 @@ namespace Udyog.Controllers;
 public class MobileApiController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly ITenantService _tenant;
     private readonly BillingService _billing;
     private readonly SalesForecastService _forecast;
-    private readonly ITenantService _tenant;
+    private readonly BusinessThemeService _theme;
 
-    public MobileApiController(AppDbContext db, BillingService billing, SalesForecastService forecast, ITenantService tenant)
+    public MobileApiController(
+        AppDbContext db,
+        ITenantService tenant,
+        BillingService billing,
+        SalesForecastService forecast,
+        BusinessThemeService theme)
     {
         _db = db;
+        _tenant = tenant;
         _billing = billing;
         _forecast = forecast;
-        _tenant = tenant;
+        _theme = theme;
+    }
+
+    [HttpGet("theme")]
+    public async Task<IActionResult> GetTheme() => Ok(await _theme.GetCurrentUiAsync());
+
+    [HttpGet("dashboard")]
+    public async Task<IActionResult> GetDashboard()
+    {
+        int bizId = _tenant.GetCurrentBusinessId();
+        var invoices = await _db.Invoices
+            .Include(i => i.Party)
+            .Where(i => i.BusinessId == bizId)
+            .OrderByDescending(i => i.InvoiceDate)
+            .ToListAsync();
+
+        var lowStock = (await _db.Items
+            .Where(i => i.BusinessId == bizId && i.StockQty <= i.LowStockAlert)
+            .ToListAsync())
+            .OrderBy(i => i.StockQty)
+            .Select(i => new { i.Id, i.Name, i.StockQty, i.Unit })
+            .ToList();
+
+        return Ok(new
+        {
+            totalRevenue = invoices.Sum(i => i.GrandTotal),
+            totalGst = invoices.Sum(i => i.TotalCGST + i.TotalSGST + i.TotalIGST),
+            pendingKhata = invoices.Sum(i => i.BalanceDue),
+            invoiceCount = invoices.Count,
+            lowStockCount = lowStock.Count,
+            lowStockItems = lowStock,
+            recentInvoices = invoices.Take(8).Select(i => new
+            {
+                i.Id,
+                i.InvoiceNumber,
+                partyName = i.Party?.Name ?? "Walk-in",
+                date = i.InvoiceDate.ToLocalTime().ToString("dd MMM"),
+                i.GrandTotal,
+                i.BalanceDue
+            })
+        });
+    }
+
+    [HttpGet("parties")]
+    public async Task<IActionResult> GetParties()
+    {
+        int bizId = _tenant.GetCurrentBusinessId();
+        var parties = await _db.Parties
+            .Where(p => p.BusinessId == bizId)
+            .OrderBy(p => p.Id)
+            .Select(p => new { p.Id, p.Name, p.StateCode, p.GSTIN })
+            .ToListAsync();
+        return Ok(parties);
     }
 
     [HttpGet("catalog")]
     public async Task<IActionResult> GetCatalog()
     {
         int bizId = _tenant.GetCurrentBusinessId();
-        return Ok(new
-        {
-            items = await _db.Items.Where(i => i.BusinessId == bizId).ToListAsync(),
-            parties = await _db.Parties.Where(p => p.BusinessId == bizId).ToListAsync()
-        });
+        var items = await _db.Items
+            .Where(i => i.BusinessId == bizId)
+            .OrderBy(i => i.Name)
+            .Select(i => new { i.Id, i.Name, i.HsnCode, i.SalePrice, i.TaxRate, i.StockQty, i.Unit })
+            .ToListAsync();
+        return Ok(items);
     }
 
-    [HttpGet("theme")]
-    public async Task<IActionResult> GetBusinessTheme()
+    public class MobileInvoicePayload
     {
-        int bizId = _tenant.GetCurrentBusinessId();
-        var biz = await _db.Businesses.AsNoTracking().FirstOrDefaultAsync(b => b.Id == bizId);
-        if (biz == null) return NotFound();
+        public string ClientUuid { get; set; } = Guid.NewGuid().ToString();
+        public int PartyId { get; set; }
+        public decimal AmountPaid { get; set; }
+        public List<MobileLineDto> Items { get; set; } = new();
+    }
 
-        var (itemLabel, partyLabel) = biz.IndustryPreset switch
-        {
-            "Pharma"      => ("Medicine / Drug", "Patient / Chemist"),
-            "Wholesale"   => ("Bulk SKU / Case", "Distributor / Dealer"),
-            "Electronics" => ("Product / Model", "Client / Enterprise"),
-            _             => ("Item / Product", "Customer / Party")
-        };
-
-        return Ok(new
-        {
-            businessName = biz.Name,
-            industryPreset = biz.IndustryPreset,
-            brandColor = biz.BrandColor,
-            defaultColorMode = biz.DefaultColorMode,
-            itemLabel,
-            partyLabel
-        });
+    public class MobileLineDto
+    {
+        public int ItemId { get; set; }
+        public decimal Qty { get; set; }
+        public decimal Rate { get; set; }
+        public decimal TaxRate { get; set; }
     }
 
     [HttpPost("sync-invoices")]
-    public async Task<IActionResult> SyncInvoices([FromBody] List<Invoice> offlineInvoices)
+    public async Task<IActionResult> SyncInvoices([FromBody] List<MobileInvoicePayload> batch)
     {
         int bizId = _tenant.GetCurrentBusinessId();
-        var syncedIds = new List<Guid>();
-        foreach (var inv in offlineInvoices)
+        var synced = new List<object>();
+        var syncedUuids = new List<string>();
+
+        foreach (var p in batch)
         {
-            inv.BusinessId = bizId;
-            await _billing.CreateSaleInvoiceAsync(inv);
-            syncedIds.Add(inv.ClientUuid);
+            var inv = new Invoice
+            {
+                BusinessId = bizId,
+                ClientUuid = p.ClientUuid,
+                PartyId = p.PartyId,
+                AmountPaid = p.AmountPaid,
+                Items = p.Items.Select(l => new InvoiceItem
+                {
+                    ItemId = l.ItemId,
+                    Qty = l.Qty,
+                    Rate = l.Rate,
+                    TaxRate = l.TaxRate
+                }).ToList()
+            };
+            var created = await _billing.CreateSaleInvoiceAsync(inv);
+            syncedUuids.Add(created.ClientUuid);
+            synced.Add(new { created.ClientUuid, created.InvoiceNumber, created.GrandTotal });
         }
-        return Ok(new { syncedCount = syncedIds.Count, syncedUuids = syncedIds });
+        return Ok(new { syncedCount = synced.Count, syncedUuids, invoices = synced });
     }
 
     [HttpGet("forecast")]
-    public async Task<IActionResult> GetMobileForecast([FromQuery] int days = 7)
+    [HttpGet("ai-forecast")]
+    public async Task<IActionResult> GetAiForecast([FromQuery] int days = 7)
     {
         int bizId = _tenant.GetCurrentBusinessId();
-        var active = await _db.AiModels.FirstOrDefaultAsync(m => m.BusinessId == bizId && m.IsActive);
-        if (active == null)
-            return Ok(new { modelName = "None", engine = "-", predictedTotal = 0, daily = Array.Empty<object>() });
+        var model = await _db.AiModels
+            .Where(m => m.BusinessId == bizId && m.IsActive)
+            .OrderByDescending(m => m.Id)
+            .FirstOrDefaultAsync();
 
-        var grouped = await _db.Invoices
-            .Where(i => i.BusinessId == bizId)
-            .GroupBy(i => i.InvoiceDate.Date)
-            .Select(g => new { Date = g.Key, Total = (float)g.Sum(x => (double)x.GrandTotal) })
-            .OrderBy(x => x.Date)
-            .ToListAsync();
+        if (model == null)
+            return Ok(new { modelName = "None", engine = "None", predictedTotal = 0, daily = Array.Empty<object>() });
 
-        var history = _forecast.BuildFeatures(grouped.Select(x => (x.Date, x.Total)).ToList());
-        var preds = _forecast.PredictNextDaysFromBytes(active.ModelBytes, active.EngineType, active.DisplayName, history, days);
-
+        var predictions = await _forecast.PredictNextDaysAsync(bizId, model, Math.Clamp(days, 1, 30));
         return Ok(new
         {
-            modelName = active.DisplayName,
-            engine = active.EngineType,
-            predictedTotal = preds.Sum(p => p.PredictedAmount),
-            daily = preds
+            model.DisplayName,
+            modelName = model.DisplayName,
+            engine = model.EngineType,
+            predictedTotal = predictions.Sum(x => x.PredictedAmount),
+            daily = predictions.Select(x => new { date = x.Date.ToString("dd MMM"), x.PredictedAmount })
         });
     }
 }
