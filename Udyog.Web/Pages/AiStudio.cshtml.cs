@@ -9,7 +9,7 @@ using Udyog.Services;
 
 namespace Udyog.Pages;
 
-[Authorize]
+[Authorize(Roles = "Owner,SuperAdmin")]
 [RequestSizeLimit(52_428_800)] // 50 MB upload cap for custom .onnx / .zip models
 public class AiStudioModel : PageModel
 {

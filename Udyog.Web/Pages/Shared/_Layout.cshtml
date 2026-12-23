@@ -2,6 +2,7 @@
 @inject Udyog.Data.AppDbContext Db
 @{
     var isAuth = User.Identity?.IsAuthenticated == true;
+    var isCashier = User.IsInRole("Cashier");
     var ui = isAuth ? await ThemeService.GetCurrentUiAsync() : null;
     var currentPath = Context.Request.Path.Value ?? "";
 
@@ -72,18 +73,34 @@ else
 
             <nav class="nav flex-column flex-grow-1">
                 <div class="text-uppercase text-secondary fw-bold px-2 mb-2" style="font-size:11px;letter-spacing:0.06em;">Workspace</div>
-                <a class="nav-link @(currentPath.Equals("/Dashboard", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-page="/Dashboard">
-                    <span>📊</span> Sales &amp; GST Dashboard
-                </a>
+
+                @if (!isCashier)
+                {
+                    <a class="nav-link @(currentPath.Equals("/Dashboard", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-page="/Dashboard">
+                        <span>📊</span> Sales &amp; GST Dashboard
+                    </a>
+                }
+
                 <a class="nav-link @(currentPath.Contains("/Invoices") ? "active" : "")" asp-page="/Invoices/Create">
                     <span>🧾</span> GST Billing &amp; POS
                 </a>
-                <a class="nav-link @(currentPath.Contains("/AiStudio") ? "active" : "")" asp-page="/AiStudio">
-                    <span>📈</span> AI Sales Forecast
+
+                <a class="nav-link @(currentPath.Contains("/Parties/Ledger") ? "active" : "")" asp-page="/Parties/Ledger">
+                    <span>📒</span> Khata &amp; Reminders
                 </a>
-                <a class="nav-link @(currentPath.Contains("/Business/Settings") ? "active" : "")" asp-page="/Business/Settings">
-                    <span>⚙️</span> Business &amp; Theme Setup
-                </a>
+
+                @if (!isCashier)
+                {
+                    <a class="nav-link @(currentPath.Contains("/Purchases") ? "active" : "")" asp-page="/Purchases/Create">
+                        <span>📦</span> Purchase &amp; Stock-In
+                    </a>
+                    <a class="nav-link @(currentPath.Contains("/AiStudio") ? "active" : "")" asp-page="/AiStudio">
+                        <span>📈</span> AI Sales Forecast
+                    </a>
+                    <a class="nav-link @(currentPath.Contains("/Business/Settings") ? "active" : "")" asp-page="/Business/Settings">
+                        <span>⚙️</span> Business &amp; Theme Setup
+                    </a>
+                }
 
                 @if (User.IsInRole("SuperAdmin"))
                 {
@@ -121,7 +138,10 @@ else
                             👤 @User.Identity!.Name
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-                            <li><a class="dropdown-item small" asp-page="/Business/Settings">Business &amp; Theme Setup</a></li>
+                            @if (!isCashier)
+                            {
+                                <li><a class="dropdown-item small" asp-page="/Business/Settings">Business &amp; Theme Setup</a></li>
+                            }
                             <li><a class="dropdown-item small" asp-page="/Account/ResetPassword">Change / Reset Password</a></li>
                             <li><hr class="dropdown-divider" /></li>
                             <li>

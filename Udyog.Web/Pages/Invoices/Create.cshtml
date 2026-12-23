@@ -16,13 +16,41 @@
     }
 </style>
 
-<div class="d-flex justify-content-between align-items-center mb-3 no-print">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">
     <h4 class="fw-bold mb-0">GST Billing &amp; POS Counter</h4>
     @if (Model.SavedInvoice != null)
-    {
-        <div class="btn-group">
-            <button type="button" class="btn btn-udyog-primary" onclick="printReceipt('a4')">Print A4 Invoice</button>
-            <button type="button" class="btn btn-dark" onclick="printReceipt('thermal')">Print 80mm Thermal</button>
+                {
+                    var rawPhone = new string(
+                (Model.SavedInvoice.Party?.Phone ?? "")
+                .Where(char.IsDigit)
+                .ToArray()
+            );
+
+            if (rawPhone.Length == 10)
+            {
+                rawPhone = "91" + rawPhone;
+            }
+
+            var waText = Uri.EscapeDataString(
+                $"Namaste *{Model.SavedInvoice.Party?.Name ?? "Customer"}*,\n\n" +
+                $"Invoice *{Model.SavedInvoice.InvoiceNumber}* from *{Model.CurrentBusiness.Name}*\n" +
+                $"Grand Total: *₹{Model.SavedInvoice.GrandTotal:N2}*\n" +
+                $"Balance Due: *₹{Model.SavedInvoice.BalanceDue:N2}*\n" +
+                $"Pay via UPI: *{Model.CurrentBusiness.UpiId}*\n\nThank you!"
+            );
+
+            var waHref = string.IsNullOrEmpty(rawPhone)
+                ? $"https://wa.me/?text={waText}"
+                : $"https://wa.me/{rawPhone}?text={waText}";
+
+        <div class="d-flex flex-wrap gap-2">
+            <a href="@waHref" target="_blank" rel="noopener" class="btn btn-success">
+                💬 Share on WhatsApp
+            </a>
+            <div class="btn-group">
+                <button type="button" class="btn btn-udyog-primary" onclick="printReceipt('a4')">Print A4 Invoice</button>
+                <button type="button" class="btn btn-dark" onclick="printReceipt('thermal')">Print 80mm Thermal</button>
+            </div>
             <a asp-page="/Invoices/Create" class="btn btn-outline-secondary">+ New Bill</a>
         </div>
     }
@@ -32,7 +60,7 @@
 {
     <form method="post" class="card udyog-card p-4 no-print">
         <div class="row g-3 mb-3">
-            <div class="col-md-6">
+            <div class="col-md-5">
                 <label class="form-label fw-semibold small">Select @ui.PartyLabel</label>
                 <select asp-for="SelectedPartyId" id="partySelect" class="form-select" onchange="recalcAll()">
                     @foreach (var p in Model.Parties)
@@ -41,7 +69,13 @@
                     }
                 </select>
             </div>
-            <div class="col-md-6">
+            <div class="col-md-4">
+                <label class="form-label fw-semibold small">Scan Barcode / SKU (USB Scanner)</label>
+                <input type="text" id="posBarcodeInput" class="form-control border-primary"
+                       placeholder="Scan barcode & press Enter..." autofocus
+                       onkeydown="if(event.key==='Enter'){ event.preventDefault(); scanPosBarcode(this); }" />
+            </div>
+            <div class="col-md-3">
                 <label class="form-label fw-semibold small">Amount Paid Now (₹)</label>
                 <input asp-for="AmountPaid" type="number" step="0.01" class="form-control" value="0" />
             </div>
@@ -67,7 +101,10 @@
                                     <option value="0">-- Choose @ui.ItemLabel --</option>
                                     @foreach (var item in Model.Items)
                                     {
-                                        <option value="@item.Id" data-price="@item.SalePrice" data-tax="@item.TaxRate">
+                                        <option value="@item.Id"
+                                                data-barcode="@(item.SkuBarcode ?? "")"
+                                                data-price="@item.SalePrice"
+                                                data-tax="@item.TaxRate">
                                             @item.Name (Stock: @item.StockQty @item.Unit)
                                         </option>
                                     }
@@ -163,6 +200,51 @@ else
 
 <script>
     const bizState = "@Model.CurrentBusiness.StateCode";
+
+    function scanPosBarcode(input) {
+        const code = input.value.trim().toLowerCase();
+        if (!code) return;
+
+        const selects = Array.from(document.querySelectorAll(".item-select"));
+        if (!selects.length) return;
+
+        let matchedItemId = null;
+        for (const opt of selects[0].options) {
+            if (opt.value !== "0" && ((opt.dataset.barcode || "").toLowerCase() === code || opt.text.toLowerCase().includes(code))) {
+                matchedItemId = opt.value;
+                break;
+            }
+        }
+
+        if (!matchedItemId) {
+            alert("No item matched barcode / SKU: " + input.value);
+            input.select();
+            return;
+        }
+
+        for (const sel of selects) {
+            if (sel.value === matchedItemId) {
+                const qtyInput = sel.closest("tr").querySelector(".qty-input");
+                qtyInput.value = (parseFloat(qtyInput.value) || 0) + 1;
+                recalcAll();
+                input.value = "";
+                return;
+            }
+        }
+
+        for (const sel of selects) {
+            if (sel.value === "0") {
+                sel.value = matchedItemId;
+                onItemChange(sel);
+                input.value = "";
+                return;
+            }
+        }
+
+        alert("All 4 bill rows are full.");
+        input.value = "";
+    }
+
     function onItemChange(sel) {
         const opt = sel.options[sel.selectedIndex];
         const row = sel.closest("tr");
@@ -170,6 +252,7 @@ else
         row.querySelector(".tax-input").value = opt.dataset.tax || 18;
         recalcAll();
     }
+
     function recalcAll() {
         const partyOpt = document.getElementById("partySelect").selectedOptions[0];
         const intra = partyOpt && partyOpt.dataset.state === bizState;
@@ -188,6 +271,7 @@ else
             : `CGST: ₹0.00 | SGST: ₹0.00 | IGST: ₹${tax.toFixed(2)}`;
         document.getElementById("grandTotal").innerText = "₹ " + Math.round(sub + tax).toFixed(2);
     }
+
     function printReceipt(mode) {
         document.body.classList.toggle("thermal-mode", mode === "thermal");
         window.print();

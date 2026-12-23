@@ -7,7 +7,7 @@ using Udyog.Services;
 
 namespace Udyog.Pages;
 
-[Authorize]
+[Authorize(Roles = "Owner,SuperAdmin")]
 public class DashboardModel : PageModel
 {
     private readonly AppDbContext _db;

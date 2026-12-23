@@ -43,9 +43,11 @@ public class LoginModel : PageModel
     {
         if (User.Identity?.IsAuthenticated == true)
         {
-            return User.IsInRole("SuperAdmin")
-                ? RedirectToPage("/Admin/Dashboard")
-                : RedirectToPage("/Dashboard");
+            if (User.IsInRole("SuperAdmin"))
+                return RedirectToPage("/Admin/Dashboard");
+            if (User.IsInRole("Cashier"))
+                return RedirectToPage("/Invoices/Create");
+            return RedirectToPage("/Dashboard");
         }
         ActiveTab = tab == "register" ? "register" : "login";
         return Page();
@@ -64,7 +66,7 @@ public class LoginModel : PageModel
             return Page();
         }
 
-        if (!user.IsActive || user.Business?.IsSuspended == true)
+        if (!user.IsActive || (user.Business?.IsSuspended == true && user.Role != "SuperAdmin"))
         {
             ErrorMessage = "Your account or business workspace is suspended. Contact Udyog Support.";
             return Page();
@@ -80,9 +82,12 @@ public class LoginModel : PageModel
         if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
             return LocalRedirect(returnUrl);
 
-        return user.Role == "SuperAdmin"
-            ? RedirectToPage("/Admin/Dashboard")
-            : RedirectToPage("/Dashboard");
+        if (user.Role == "SuperAdmin")
+            return RedirectToPage("/Admin/Dashboard");
+        if (user.Role == "Cashier")
+            return RedirectToPage("/Invoices/Create");
+
+        return RedirectToPage("/Dashboard");
     }
 
     public async Task<IActionResult> OnPostRegisterAsync()

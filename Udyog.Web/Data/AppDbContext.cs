@@ -13,6 +13,9 @@ public class AppDbContext : DbContext
     public DbSet<Item> Items => Set<Item>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
+    public DbSet<PurchaseInvoice> PurchaseInvoices => Set<PurchaseInvoice>();
+    public DbSet<PurchaseItem> PurchaseItems => Set<PurchaseItem>();
+    public DbSet<KhataPayment> KhataPayments => Set<KhataPayment>();
     public DbSet<AiModelMetadata> AiModels => Set<AiModelMetadata>();
     public DbSet<PasswordResetRequest> PasswordResetRequests => Set<PasswordResetRequest>();
     public DbSet<PlatformSetting> PlatformSettings => Set<PlatformSetting>();
@@ -33,6 +36,12 @@ public class AppDbContext : DbContext
             .HasMany(i => i.Items)
             .WithOne()
             .HasForeignKey(li => li.InvoiceId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<PurchaseInvoice>()
+            .HasMany(p => p.Items)
+            .WithOne()
+            .HasForeignKey(pi => pi.PurchaseInvoiceId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 }

@@ -6,12 +6,17 @@
     var ui = await ThemeService.GetCurrentUiAsync();
 }
 
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h4 class="fw-bold mb-0">Business Profile, Theme &amp; Masters</h4>
     <a asp-page-handler="DownloadGstr1" class="btn btn-outline-success btn-sm">
-        <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export Current Month GSTR-1 (.xlsx)
+        Export Current Month GSTR-1 (.xlsx)
     </a>
 </div>
+
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert alert-info py-2 small">@Model.StatusMessage</div>
+}
 
 <!-- 1. Workspace Appearance & Industry Preset -->
 <div class="card udyog-card mb-4">
@@ -91,22 +96,23 @@
 </div>
 
 <!-- 3. Item & Party Masters -->
-<div class="row g-4">
-    <div class="col-md-7">
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
         <div class="card udyog-card h-100">
-            <div class="card-header bg-body fw-bold">@ui.ItemLabel &amp; Stock Master</div>
+            <div class="card-header bg-body fw-bold">@ui.ItemLabel, Barcode &amp; Stock Master</div>
             <div class="card-body">
                 <form method="post" asp-page-handler="AddItem" class="row g-2 mb-3">
-                    <div class="col-md-4"><input asp-for="NewItem.Name" placeholder="Name" class="form-control form-control-sm" required /></div>
+                    <div class="col-md-3"><input asp-for="NewItem.Name" placeholder="Name" class="form-control form-control-sm" required /></div>
+                    <div class="col-md-2"><input asp-for="NewItem.SkuBarcode" placeholder="Barcode/SKU" class="form-control form-control-sm" /></div>
                     <div class="col-md-2"><input asp-for="NewItem.HsnSac" placeholder="@ui.BatchOrHsnLabel" class="form-control form-control-sm" /></div>
                     <div class="col-md-2"><input asp-for="NewItem.SalePrice" type="number" step="0.01" placeholder="Price ₹" class="form-control form-control-sm" required /></div>
-                    <div class="col-md-2"><input asp-for="NewItem.StockQty" type="number" step="0.01" placeholder="Stock" class="form-control form-control-sm" required /></div>
+                    <div class="col-md-1"><input asp-for="NewItem.StockQty" type="number" step="0.01" placeholder="Qty" class="form-control form-control-sm" required /></div>
                     <div class="col-md-2"><button class="btn btn-success btn-sm w-100">+ Add</button></div>
                 </form>
                 <div class="table-responsive">
                     <table class="table table-sm table-bordered align-middle mb-0">
                         <thead class="table-light">
-                            <tr><th>@ui.ItemLabel</th><th>Price / GST% / Stock</th><th></th></tr>
+                            <tr><th>@ui.ItemLabel</th><th>Barcode / Price / GST% / Stock</th><th></th></tr>
                         </thead>
                         <tbody>
                             @foreach (var item in Model.Items)
@@ -117,11 +123,12 @@
                                         <div class="small text-muted">@ui.BatchOrHsnLabel: @item.HsnSac</div>
                                     </td>
                                     <td>
-                                        <form method="post" asp-page-handler="UpdateItem" class="d-flex gap-1 align-items-center">
+                                        <form method="post" asp-page-handler="UpdateItem" class="d-flex flex-wrap gap-1 align-items-center">
                                             <input type="hidden" name="id" value="@item.Id" />
-                                            <input type="number" step="0.01" name="salePrice" value="@item.SalePrice" class="form-control form-control-sm" style="width:80px" />
-                                            <input type="number" step="0.01" name="taxRate" value="@item.TaxRate" class="form-control form-control-sm" style="width:60px" />
-                                            <input type="number" step="0.01" name="stockQty" value="@item.StockQty" class="form-control form-control-sm" style="width:75px" />
+                                            <input type="text" name="skuBarcode" value="@item.SkuBarcode" placeholder="Barcode" class="form-control form-control-sm" style="width:90px" />
+                                            <input type="number" step="0.01" name="salePrice" value="@item.SalePrice" class="form-control form-control-sm" style="width:72px" />
+                                            <input type="number" step="0.01" name="taxRate" value="@item.TaxRate" class="form-control form-control-sm" style="width:52px" />
+                                            <input type="number" step="0.01" name="stockQty" value="@item.StockQty" class="form-control form-control-sm" style="width:65px" />
                                             <button class="btn btn-outline-primary btn-sm">Save</button>
                                         </form>
                                     </td>
@@ -139,37 +146,134 @@
             </div>
         </div>
     </div>
-
-    <div class="col-md-5">
+    <div class="col-lg-6">
         <div class="card udyog-card h-100">
-            <div class="card-header bg-body fw-bold">@ui.PartyLabel Master</div>
+            <div class="card-header bg-body fw-bold">@ui.PartyLabel &amp; Supplier Master</div>
             <div class="card-body">
                 <form method="post" asp-page-handler="AddParty" class="row g-2 mb-3">
-                    <div class="col-md-5"><input asp-for="NewParty.Name" placeholder="Name" class="form-control form-control-sm" required /></div>
-                    <div class="col-md-4"><input asp-for="NewParty.Phone" placeholder="Phone" class="form-control form-control-sm" /></div>
-                    <div class="col-md-3">
+                    <div class="col-md-3"><input asp-for="NewParty.Name" placeholder="Name" class="form-control form-control-sm" required /></div>
+                    <div class="col-md-2"><input asp-for="NewParty.Phone" placeholder="Phone" class="form-control form-control-sm" /></div>
+                    <div class="col-md-3"><input asp-for="NewParty.GSTIN" placeholder="GSTIN (opt)" class="form-control form-control-sm text-uppercase" maxlength="15" /></div>
+                    <div class="col-md-2">
+                        <select asp-for="NewParty.PartyType" class="form-select form-select-sm">
+                            <option value="Customer">Customer</option>
+                            <option value="Supplier">Supplier</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
                         <div class="input-group input-group-sm">
-                            <input asp-for="NewParty.StateCode" value="29" class="form-control" />
+                            <input asp-for="NewParty.StateCode" value="29" class="form-control" title="State Code" />
                             <button class="btn btn-success">+</button>
                         </div>
                     </div>
                 </form>
-                <table class="table table-sm table-bordered mb-0">
-                    <thead class="table-light">
-                        <tr><th>Name</th><th>State</th><th>Balance Due</th></tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var p in Model.Parties)
-                        {
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered align-middle mb-0">
+                        <thead class="table-light">
                             <tr>
-                                <td>@p.Name</td>
-                                <td>@p.StateCode</td>
-                                <td class="text-danger">₹@p.CurrentBalance.ToString("N2")</td>
+                                <th>@ui.PartyLabel Details (Edit)</th>
+                                <th class="text-end">Due</th>
+                                <th></th>
                             </tr>
-                        }
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in Model.Parties)
+                            {
+                                <tr>
+                                    <td>
+                                        <form method="post" asp-page-handler="UpdateParty" class="d-flex flex-wrap gap-1 align-items-center">
+                                            <input type="hidden" name="id" value="@p.Id" />
+                                            <input type="text" name="name" value="@p.Name" class="form-control form-control-sm" style="width:125px" required />
+                                            <input type="text" name="phone" value="@p.Phone" placeholder="Phone" class="form-control form-control-sm" style="width:95px" />
+                                            <input type="text" name="gstin" value="@p.GSTIN" placeholder="GSTIN" maxlength="15" class="form-control form-control-sm text-uppercase" style="width:110px" />
+                                            <input type="text" name="stateCode" value="@p.StateCode" maxlength="2" class="form-control form-control-sm" style="width:42px" title="State Code" />
+                                            <select name="partyType" class="form-select form-select-sm" style="width:92px">
+                                                <option value="Customer" selected="@(p.PartyType != "Supplier")">Customer</option>
+                                                <option value="Supplier" selected="@(p.PartyType == "Supplier")">Supplier</option>
+                                            </select>
+                                            <button class="btn btn-outline-primary btn-sm">Save</button>
+                                        </form>
+                                    </td>
+                                    <td class="text-end small text-danger fw-semibold">₹@p.CurrentBalance.ToString("N0")</td>
+                                    <td class="text-end">
+                                        <form method="post" asp-page-handler="DeleteParty" onsubmit="return confirm('Delete @p.Name?');">
+                                            <input type="hidden" name="id" value="@p.Id" />
+                                            <button class="btn btn-outline-danger btn-sm">×</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- 4. Staff & Cashier Counter Logins (RBAC) -->
+<div class="card udyog-card">
+    <div class="card-header bg-body fw-bold">Staff &amp; Cashier Counter Logins (RBAC)</div>
+    <div class="card-body">
+        <form method="post" asp-page-handler="AddStaff" class="row g-2 mb-3">
+            <div class="col-md-3">
+                <input asp-for="StaffName" class="form-control form-control-sm" placeholder="Cashier Name" required />
+            </div>
+            <div class="col-md-3">
+                <input asp-for="StaffEmail" type="email" class="form-control form-control-sm" placeholder="cashier@shop.com" required />
+            </div>
+            <div class="col-md-2">
+                <input asp-for="StaffPassword" type="password" class="form-control form-control-sm" minlength="6" placeholder="Min 6 chars" required />
+            </div>
+            <div class="col-md-2">
+                <select asp-for="StaffRole" class="form-select form-select-sm">
+                    <option value="Cashier">Cashier (POS Only)</option>
+                    <option value="Accountant">Accountant</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-udyog-primary btn-sm w-100">+ Add Staff</button>
+            </div>
+        </form>
+
+        <div class="table-responsive">
+            <table class="table table-sm table-bordered align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th class="text-end">Access</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var u in Model.StaffMembers)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@u.FullName</td>
+                            <td class="small">@u.Email</td>
+                            <td><span class="badge bg-secondary-subtle text-secondary">@u.Role</span></td>
+                            <td>
+                                <span class="badge @(u.IsActive ? "bg-success-subtle text-success" : "bg-danger-subtle text-danger")">
+                                    @(u.IsActive ? "Active" : "Disabled")
+                                </span>
+                            </td>
+                            <td class="text-end">
+                                @if (u.Role != "Owner")
+                                {
+                                    <form method="post" asp-page-handler="ToggleStaff" class="d-inline">
+                                        <input type="hidden" name="userId" value="@u.Id" />
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm py-0">
+                                            @(u.IsActive ? "Disable" : "Enable")
+                                        </button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
         </div>
     </div>
 </div>

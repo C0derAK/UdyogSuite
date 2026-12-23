@@ -1,0 +1,258 @@
+@page
+@model Udyog.Pages.Purchases.CreateModel
+@inject Udyog.Services.BusinessThemeService ThemeService
+@{
+    ViewData["Title"] = "Purchase Bills & Stock-In (GSTR-2B)";
+    var ui = await ThemeService.GetCurrentUiAsync();
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h4 class="fw-bold mb-0">Purchase Bills &amp; Supplier Stock-In</h4>
+        <span class="text-muted small">Record vendor purchase invoices to replenish @ui.ItemLabel inventory and claim Input GST (ITC)</span>
+    </div>
+    <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addSupplierModal">
+        + Quick Add Supplier
+    </button>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert alert-info py-2 small">@Model.StatusMessage</div>
+}
+
+<div class="row g-4">
+    <!-- Left: Purchase Stock-In Builder -->
+    <div class="col-lg-8">
+        <div class="card udyog-card">
+            <div class="card-header bg-body fw-bold">New Supplier Purchase Entry</div>
+            <div class="card-body">
+                <form method="post" asp-page-handler="SavePurchase" onsubmit="return syncPurchaseJson()">
+                    <input type="hidden" asp-for="ItemsJson" id="purchaseItemsJson" />
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Select Supplier / Vendor *</label>
+                            <select asp-for="SupplierId" class="form-select" required>
+                                <option value="">-- Choose Supplier --</option>
+                                @foreach (var s in Model.Suppliers)
+                                {
+                                    <option value="@s.Id">@s.Name (@(string.IsNullOrWhiteSpace(s.GSTIN) ? $"State {s.StateCode}" : s.GSTIN))</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Vendor Invoice / Challan # *</label>
+                            <input asp-for="SupplierBillNumber" class="form-control" placeholder="e.g. SUP-2026-089" required />
+                        </div>
+                    </div>
+
+                    <!-- Barcode / Item Quick Adder -->
+                    <div class="p-3 rounded-3 bg-body-tertiary border mb-3">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Scan Barcode / SKU</label>
+                                <input type="text" id="purBarcodeInput" class="form-control form-control-sm"
+                                       placeholder="Scan or press Enter..." onkeydown="handlePurchaseBarcode(event)" />
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label small fw-semibold">Or Choose @ui.ItemLabel</label>
+                                <select id="purItemSelect" class="form-select form-select-sm" onchange="fillPurchaseRate()">
+                                    <option value="">-- Select @ui.ItemLabel --</option>
+                                    @foreach (var it in Model.Items)
+                                    {
+                                        <option value="@it.Id"
+                                                data-name="@it.Name"
+                                                data-barcode="@(it.SkuBarcode ?? "")"
+                                                data-rate="@(it.PurchasePrice > 0 ? it.PurchasePrice : it.SalePrice)"
+                                                data-tax="@it.TaxRate">
+                                            @it.Name (Stock: @it.StockQty @it.Unit)
+                                        </option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <button type="button" class="btn btn-udyog-primary btn-sm w-100" onclick="addPurchaseLine()">
+                                    + Add to Bill
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive mb-3">
+                        <table class="table table-bordered align-middle small mb-0" id="purchaseTable">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>@ui.ItemLabel</th>
+                                    <th style="width:95px;">Qty</th>
+                                    <th style="width:120px;">Buy Rate (₹)</th>
+                                    <th style="width:95px;">GST %</th>
+                                    <th class="text-end">Line Total</th>
+                                    <th style="width:45px;"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="purchaseBody"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="row align-items-center g-3 pt-2 border-top">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Amount Paid to Supplier (₹)</label>
+                            <input asp-for="AmountPaid" id="purAmountPaid" type="number" step="0.01" class="form-control" value="0" />
+                        </div>
+                        <div class="col-md-6 text-md-end">
+                            <div class="small text-muted">Estimated Grand Total (incl. Input GST)</div>
+                            <div class="fs-4 fw-bold text-success" id="purGrandTotal">₹0.00</div>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-success w-100 mt-3 py-2 fw-semibold">
+                        ✓ Save Purchase &amp; Replenish Stock
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right: Recent Purchase Invoices -->
+    <div class="col-lg-4">
+        <div class="card udyog-card">
+            <div class="card-header bg-body fw-bold">Recent Stock-In Purchases</div>
+            <div class="card-body p-0">
+                @if (!Model.RecentPurchases.Any())
+                {
+                    <div class="p-4 text-center text-muted small">No purchase bills logged yet.</div>
+                }
+                else
+                {
+                    <div class="list-group list-group-flush">
+                        @foreach (var p in Model.RecentPurchases)
+                        {
+                            <div class="list-group-item bg-transparent">
+                                <div class="d-flex justify-content-between">
+                                    <span class="fw-bold small">@p.SupplierBillNumber</span>
+                                    <span class="fw-bold text-primary small">₹@p.GrandTotal.ToString("N2")</span>
+                                </div>
+                                <div class="text-muted" style="font-size:11px;">
+                                    @(p.Party?.Name ?? "Supplier") &bull; @p.PurchaseDate.ToLocalTime().ToString("dd MMM yyyy")
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Add Supplier Modal -->
+<div class="modal fade" id="addSupplierModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content udyog-card">
+            <form method="post" asp-page-handler="AddSupplier">
+                <div class="modal-header">
+                    <h6 class="modal-title fw-bold">Add New Supplier / Vendor</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Supplier / Distributor Name *</label>
+                        <input asp-for="NewSupplierName" class="form-control" required />
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Phone</label>
+                            <input asp-for="NewSupplierPhone" class="form-control" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">State Code</label>
+                            <select asp-for="NewSupplierState" class="form-select">
+                                @foreach (var st in Udyog.Services.GstStatesHelper.AllStates)
+                                {
+                                    <option value="@st.Code" selected="@(st.Code == "29")">@st.Code — @st.Name</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Supplier GSTIN (for ITC)</label>
+                        <input asp-for="NewSupplierGstin" class="form-control text-uppercase" maxlength="15" />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-udyog-primary btn-sm px-4">Save Supplier</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    let purLines = [];
+
+    function handlePurchaseBarcode(e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const code = e.target.value.trim().toLowerCase();
+        if (!code) return;
+        const sel = document.getElementById('purItemSelect');
+        for (const opt of sel.options) {
+            if ((opt.dataset.barcode || '').toLowerCase() === code) {
+                sel.value = opt.value;
+                addPurchaseLine();
+                e.target.value = '';
+                return;
+            }
+        }
+        alert('No item matched barcode: ' + code);
+    }
+
+    function addPurchaseLine() {
+        const sel = document.getElementById('purItemSelect');
+        const opt = sel.options[sel.selectedIndex];
+        if (!opt || !opt.value) return;
+
+        const id = parseInt(opt.value);
+        const existing = purLines.find(x => x.itemId === id);
+        if (existing) {
+            existing.qty += 1;
+        } else {
+            purLines.push({
+                itemId: id,
+                name: opt.dataset.name,
+                qty: 1,
+                purchaseRate: parseFloat(opt.dataset.rate) || 0,
+                taxRate: parseFloat(opt.dataset.tax) || 18
+            });
+        }
+        renderPurchaseLines();
+    }
+
+    function renderPurchaseLines() {
+        const tbody = document.getElementById('purchaseBody');
+        tbody.innerHTML = '';
+        let grand = 0;
+
+        purLines.forEach((l, idx) => {
+            const total = l.qty * l.purchaseRate * (1 + l.taxRate / 100);
+            grand += total;
+            tbody.innerHTML += `
+                <tr>
+                    <td class="fw-semibold">${l.name}</td>
+                    <td><input type="number" step="0.01" min="0.01" class="form-control form-control-sm" value="${l.qty}" onchange="purLines[${idx}].qty=parseFloat(this.value)||1;renderPurchaseLines()"></td>
+                    <td><input type="number" step="0.01" min="0" class="form-control form-control-sm" value="${l.purchaseRate}" onchange="purLines[${idx}].purchaseRate=parseFloat(this.value)||0;renderPurchaseLines()"></td>
+                    <td><input type="number" step="0.01" min="0" class="form-control form-control-sm" value="${l.taxRate}" onchange="purLines[${idx}].taxRate=parseFloat(this.value)||0;renderPurchaseLines()"></td>
+                    <td class="text-end fw-bold">₹${total.toFixed(2)}</td>
+                    <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger py-0" onclick="purLines.splice(${idx},1);renderPurchaseLines()">×</button></td>
+                </tr>`;
+        });
+
+        document.getElementById('purGrandTotal').innerText = '₹' + grand.toFixed(2);
+        document.getElementById('purAmountPaid').value = grand.toFixed(2);
+    }
+
+    function syncPurchaseJson() {
+        document.getElementById('purchaseItemsJson').value = JSON.stringify(purLines);
+        return purLines.length > 0;
+    }
+</script>

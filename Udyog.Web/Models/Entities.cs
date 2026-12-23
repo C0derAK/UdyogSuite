@@ -29,7 +29,7 @@ public class AppUser
     [Required] public string FullName { get; set; } = string.Empty;
     [Required] public string Email { get; set; } = string.Empty;
     [Required] public string PasswordHash { get; set; } = string.Empty;
-    public string Role { get; set; } = "Owner";                // Owner | SuperAdmin
+    public string Role { get; set; } = "Owner";                // Owner | Cashier | Accountant | SuperAdmin
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
@@ -103,6 +103,57 @@ public class InvoiceItem
     [Column(TypeName = "decimal(18,2)")] public decimal LineTotal { get; set; }
 }
 
+public class PurchaseInvoice
+{
+    public int Id { get; set; }
+    public int BusinessId { get; set; }
+    public Business? Business { get; set; }
+
+    public int PartyId { get; set; }
+    public Party? Party { get; set; }
+
+    public string SupplierBillNumber { get; set; } = string.Empty;
+    public DateTime PurchaseDate { get; set; } = DateTime.UtcNow;
+
+    [Column(TypeName = "decimal(18,2)")] public decimal SubTotal { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal TotalCGST { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal TotalSGST { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal TotalIGST { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal GrandTotal { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal AmountPaid { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal BalanceDue { get; set; }
+
+    public List<PurchaseItem> Items { get; set; } = new();
+}
+
+public class PurchaseItem
+{
+    public int Id { get; set; }
+    public int PurchaseInvoiceId { get; set; }
+    public int ItemId { get; set; }
+    public string ItemName { get; set; } = string.Empty;
+    [Column(TypeName = "decimal(18,2)")] public decimal Qty { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal PurchaseRate { get; set; }
+    [Column(TypeName = "decimal(5,2)")] public decimal TaxRate { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal CGST { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal SGST { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal IGST { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal LineTotal { get; set; }
+}
+
+public class KhataPayment
+{
+    public int Id { get; set; }
+    public int BusinessId { get; set; }
+    public int PartyId { get; set; }
+    public Party? Party { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")] public decimal Amount { get; set; }
+    public string PaymentMode { get; set; } = "UPI";           // Cash | UPI | Bank Transfer
+    public string? ReferenceNote { get; set; }
+    public DateTime PaidAt { get; set; } = DateTime.UtcNow;
+}
+
 public class AiModelMetadata
 {
     public int Id { get; set; }
@@ -124,6 +175,7 @@ public class PasswordResetRequest
     public string Status { get; set; } = "Pending";            // Pending | Completed
     public DateTime RequestedAt { get; set; } = DateTime.UtcNow;
 }
+
 public class PlatformSetting
 {
     public int Id { get; set; }

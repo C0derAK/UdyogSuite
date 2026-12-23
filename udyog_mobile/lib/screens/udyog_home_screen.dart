@@ -1,5 +1,6 @@
 ﻿import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:uuid/uuid.dart';
 import '../services/sync_forecast_service.dart';
 import '../theme/udyog_theme_controller.dart';
@@ -79,7 +80,8 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
     return _catalog.where((item) {
       final name = (item['name'] ?? '').toString().toLowerCase();
       final hsn = (item['hsnCode'] ?? '').toString().toLowerCase();
-      return name.contains(q) || hsn.contains(q);
+      final sku = (item['skuBarcode'] ?? '').toString().toLowerCase();
+      return name.contains(q) || hsn.contains(q) || sku.contains(q);
     }).toList();
   }
 
@@ -103,6 +105,64 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
         _cart[index]['qty'] = next;
       }
     });
+  }
+
+  void _openCameraBarcodeScanner() {
+    bool handled = false;
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SizedBox(
+        height: 320,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Scan Product Barcode / SKU', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(16)),
+                child: MobileScanner(
+                  onDetect: (capture) {
+                    if (handled) return;
+                    final raw = capture.barcodes.firstOrNull?.rawValue?.trim();
+                    if (raw == null || raw.isEmpty) return;
+                    handled = true;
+                    Navigator.pop(ctx);
+
+                    final code = raw.toLowerCase();
+                    final match = _catalog.where((it) =>
+                        (it['skuBarcode'] ?? '').toString().toLowerCase() == code ||
+                        (it['hsnCode'] ?? '').toString().toLowerCase() == code ||
+                        (it['name'] ?? '').toString().toLowerCase().contains(code)).firstOrNull;
+
+                    if (match != null) {
+                      _addToCart(match);
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Added "${match['name']}" to cart!')),
+                        );
+                      }
+                    } else if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('No item matched barcode: $raw')),
+                      );
+                    }
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _openCheckoutSheet() {
@@ -375,7 +435,7 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
   }
 
   // =========================================================================
-  // TAB 2: POS BILLING WITH CUSTOMER SELECTOR, SEARCH & CART EDITOR
+  // TAB 2: POS BILLING WITH CUSTOMER SELECTOR, CAMERA BARCODE SCAN & CART
   // =========================================================================
   Widget _buildPosTab() {
     final items = _filteredCatalog;
@@ -385,7 +445,6 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
           child: Column(
             children: [
-              // Customer / Party Selector
               if (_parties.isNotEmpty)
                 DropdownButtonFormField<int>(
                   initialValue: _selectedPartyId,
@@ -405,15 +464,26 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
                   onChanged: (val) => setState(() => _selectedPartyId = val),
                 ),
               const SizedBox(height: 8),
-              // Item Search Bar
-              TextField(
-                onChanged: (v) => setState(() => _searchQuery = v),
-                decoration: InputDecoration(
-                  hintText: 'Search ${widget.themeCtrl.itemLabel} by name or HSN...',
-                  prefixIcon: const Icon(Icons.search),
-                  isDense: true,
-                  border: const OutlineInputBorder(),
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      onChanged: (v) => setState(() => _searchQuery = v),
+                      decoration: InputDecoration(
+                        hintText: 'Search ${widget.themeCtrl.itemLabel}, HSN or SKU...',
+                        prefixIcon: const Icon(Icons.search),
+                        isDense: true,
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.tonalIcon(
+                    onPressed: _openCameraBarcodeScanner,
+                    icon: const Icon(Icons.qr_code_scanner),
+                    label: const Text('Scan'),
+                  ),
+                ],
               ),
             ],
           ),

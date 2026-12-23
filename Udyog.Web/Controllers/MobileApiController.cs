@@ -86,17 +86,26 @@ public class MobileApiController : ControllerBase
     }
 
     [HttpGet("catalog")]
-        public async Task<IActionResult> GetCatalog()
-        {
-            int bizId = _tenant.GetCurrentBusinessId();
-            var items = await _db.Items
-                .Where(i => i.BusinessId == bizId)
-                .OrderBy(i => i.Name)
-                .Select(i => new { i.Id, i.Name, hsnCode = "", i.SalePrice, i.TaxRate, i.StockQty, i.Unit })
-                .ToListAsync();
-            return Ok(items);
-        }
-
+    public async Task<IActionResult> GetCatalog()
+    {
+        int bizId = _tenant.GetCurrentBusinessId();
+        var items = await _db.Items
+            .Where(i => i.BusinessId == bizId)
+            .OrderBy(i => i.Name)
+            .Select(i => new
+            {
+                i.Id,
+                i.Name,
+                hsnCode = i.HsnSac,
+                skuBarcode = i.SkuBarcode,
+                i.SalePrice,
+                i.TaxRate,
+                i.StockQty,
+                i.Unit
+            })
+            .ToListAsync();
+        return Ok(items);
+    }
 
     public class MobileInvoicePayload
     {
