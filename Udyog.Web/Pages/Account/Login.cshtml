@@ -86,14 +86,11 @@
                                         <button class="btn btn-outline-secondary" type="button" onclick="togglePwd('loginPwd', this)">Show</button>
                                     </div>
                                 </div>
-                                <div class="d-flex justify-content-between align-items-center mb-4 small">
+                                <div class="mb-4 small">
                                     <div class="form-check">
                                         <input asp-for="RememberMe" class="form-check-input" type="checkbox" />
                                         <label class="form-check-label" asp-for="RememberMe">Keep me signed in (30 days)</label>
                                     </div>
-                                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" onclick="fillAdminDemo()">
-                                        Demo Admin
-                                    </button>
                                 </div>
                                 <button type="submit" class="btn btn-udyog-primary w-100 py-2 fs-6">Sign In to Workspace →</button>
                             </form>
@@ -164,9 +161,5 @@
         const el = document.getElementById(id);
         el.type = el.type === "password" ? "text" : "password";
         btn.innerText = el.type === "password" ? "Show" : "Hide";
-    }
-    function fillAdminDemo() {
-        document.getElementById("loginEmail").value = "admin@udyog.app";
-        document.getElementById("loginPwd").value = "Admin@12345";
     }
 </script>

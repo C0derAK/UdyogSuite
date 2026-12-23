@@ -41,17 +41,21 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
     try {
       fc = await widget.service.fetchAiForecast(days: 7);
     } catch (_) {}
-    setState(() {
-      _catalog = items;
-      _forecast = fc;
-      _loading = false;
-    });
+    if (mounted) {
+      setState(() {
+        _catalog = items;
+        _forecast = fc;
+        _loading = false;
+      });
+    }
   }
 
   double get _cartTotal => _cart.fold(0, (sum, item) {
     final base = (item['salePrice'] as num).toDouble() * (item['qty'] as int);
     return sum + base * (1 + (item['taxRate'] as num).toDouble() / 100);
   });
+
+  int get _totalCartUnits => _cart.fold(0, (sum, item) => sum + (item['qty'] as int));
 
   Future<void> _saveBillOffline() async {
     if (_cart.isEmpty) return;
@@ -69,7 +73,7 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
     setState(() => _cart.clear());
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Bill saved offline & synced when online!')),
+        const SnackBar(content: Text('GST Bill saved & synced with Udyog Cloud!')),
       );
     }
   }
@@ -78,11 +82,14 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('${widget.themeCtrl.businessName} (${widget.themeCtrl.industryPreset})'),
+        title: Text(
+          '${widget.themeCtrl.businessName} (${widget.themeCtrl.industryPreset})',
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
-          IconButton(icon: const Icon(Icons.sync), onPressed: _initData),
-          IconButton(icon: const Icon(Icons.brightness_6), onPressed: widget.themeCtrl.toggleDarkMode),
-          IconButton(icon: const Icon(Icons.logout), onPressed: widget.onLogout),
+          IconButton(icon: const Icon(Icons.sync), tooltip: 'Sync Data', onPressed: _initData),
+          IconButton(icon: const Icon(Icons.brightness_6), tooltip: 'Toggle Theme', onPressed: widget.themeCtrl.toggleDarkMode),
+          IconButton(icon: const Icon(Icons.logout), tooltip: 'Sign Out', onPressed: widget.onLogout),
         ],
       ),
       body: _loading
@@ -103,27 +110,33 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
     return Column(
       children: [
         Expanded(
-          child: ListView.builder(
-            itemCount: _catalog.length,
-            itemBuilder: (_, idx) {
-              final item = _catalog[idx];
-              return ListTile(
-                title: Text(item['name'] ?? ''),
-                subtitle: Text('â‚¹${item['salePrice']} â€¢ GST ${item['taxRate']}% â€¢ Stock: ${item['stockQty']}'),
-                trailing: FilledButton(
-                  onPressed: () => setState(() {
-                    final i = _cart.indexWhere((c) => c['id'] == item['id']);
-                    if (i >= 0) {
-                      _cart[i]['qty']++;
-                    } else {
-                      _cart.add({...item, 'qty': 1});
-                    }
-                  }),
-                  child: const Text('+ Add'),
+          child: _catalog.isEmpty
+              ? const Center(child: Text('No items found. Tap sync at top right.'))
+              : ListView.separated(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  itemCount: _catalog.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (_, idx) {
+                    final item = _catalog[idx];
+                    return ListTile(
+                      title: Text(item['name'] ?? '', style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(
+                        '\u20B9${item['salePrice']} \u2022 GST ${item['taxRate']}% \u2022 Stock: ${item['stockQty']}',
+                      ),
+                      trailing: FilledButton(
+                        onPressed: () => setState(() {
+                          final i = _cart.indexWhere((c) => c['id'] == item['id']);
+                          if (i >= 0) {
+                            _cart[i]['qty']++;
+                          } else {
+                            _cart.add({...item, 'qty': 1});
+                          }
+                        }),
+                        child: const Text('+ Add'),
+                      ),
+                    );
+                  },
                 ),
-              );
-            },
-          ),
         ),
         Container(
           padding: const EdgeInsets.all(16),
@@ -131,9 +144,17 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Cart (${_cart.length}) â€¢ â‚¹${_cartTotal.toStringAsFixed(2)}',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              FilledButton.icon(onPressed: _saveBillOffline, icon: const Icon(Icons.check), label: const Text('Save Bill')),
+              Expanded(
+                child: Text(
+                  'Cart ($_totalCartUnits) \u2022 \u20B9${_cartTotal.toStringAsFixed(2)}',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: _cart.isEmpty ? null : _saveBillOffline,
+                icon: const Icon(Icons.check),
+                label: const Text('Save Bill'),
+              ),
             ],
           ),
         ),
@@ -153,23 +174,36 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
         children: [
           Card(
             child: ListTile(
-              title: Text('Model: ${_forecast?['modelName'] ?? 'None'}'),
+              title: Text(
+                'Model: ${_forecast?['modelName'] ?? 'None'}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
               subtitle: Text('Engine: ${_forecast?['engine'] ?? '-'}'),
-              trailing: Text('â‚¹${((_forecast?['predictedTotal'] ?? 0) as num).toStringAsFixed(0)}',
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.green)),
+              trailing: Text(
+                '\u20B9${((_forecast?['predictedTotal'] ?? 0) as num).toStringAsFixed(0)}',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.green),
+              ),
             ),
           ),
           const SizedBox(height: 16),
           Expanded(
             child: spots.isEmpty
-                ? const Center(child: Text('No active forecast model yet.'))
-                : LineChart(LineChartData(
-                    lineBarsData: [LineChartBarData(spots: spots, isCurved: true, color: Colors.green, barWidth: 3)],
-                  )),
+                ? const Center(child: Text('No active forecast model yet. Train or upload one in Web AI Studio.'))
+                : LineChart(
+                    LineChartData(
+                      lineBarsData: [
+                        LineChartBarData(
+                          spots: spots,
+                          isCurved: true,
+                          color: Colors.green,
+                          barWidth: 3,
+                        ),
+                      ],
+                    ),
+                  ),
           ),
         ],
       ),
     );
   }
 }
-

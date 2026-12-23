@@ -18,6 +18,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] — Udyog Business Suite</title>
+    <link rel="icon" type="image/png" href="~/images/udyog-logo.png" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/udyog-pro.css" asp-append-version="true" />
     @if (ui != null)
@@ -37,7 +38,7 @@
     <nav class="navbar bg-body border-bottom px-3 px-md-4 py-2">
         <div class="container">
             <a class="navbar-brand fw-bold d-flex align-items-center gap-2" asp-page="/Account/Login">
-                <span class="badge bg-primary px-2 py-1 fs-6">U</span>
+                <img src="~/images/udyog-logo.png" alt="Udyog Logo" width="34" height="34" class="rounded-2 object-fit-contain" />
                 <span class="fs-4">Udyog</span>
                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle small d-none d-sm-inline">ERP + AI</span>
             </a>
@@ -60,6 +61,7 @@ else
             <div class="d-flex align-items-center justify-content-between mb-4 px-2 pt-1">
                 <div class="min-w-0">
                     <div class="d-flex align-items-center gap-2">
+                        <img src="~/images/udyog-logo.png" alt="Udyog Logo" width="30" height="30" class="rounded-2 object-fit-contain" />
                         <span class="fs-4 fw-bold text-white">Udyog</span>
                         <span class="badge" style="background-color:@ui!.BrandColor">@ui.IndustryPreset</span>
                     </div>
@@ -151,9 +153,8 @@ else
                         <div class="udyog-auto-progress" style="background: var(--udyog-primary, #0f62fe);"></div>
                     </div>
                     <div class="modal-body p-4 text-center">
-                        <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
-                             style="width:56px;height:56px;background:rgba(15,98,254,0.12);font-size:26px;">
-                            🙏
+                        <div class="mb-3">
+                            <img src="~/images/udyog-logo.png" alt="Udyog" width="56" height="56" class="rounded-3 shadow-sm" />
                         </div>
                         <div class="mb-2">
                             <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-3 py-1">

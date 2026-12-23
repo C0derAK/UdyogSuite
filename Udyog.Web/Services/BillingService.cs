@@ -19,7 +19,30 @@ public class BillingService
 
         await using var tx = await _db.Database.BeginTransactionAsync();
         var biz = await _db.Businesses.FirstAsync(b => b.Id == draft.BusinessId);
-        var party = await _db.Parties.FirstAsync(p => p.Id == draft.PartyId);
+
+        // Multi-tenant Party fallback: ensure Party belongs to this Business
+        var party = await _db.Parties
+            .FirstOrDefaultAsync(p => p.Id == draft.PartyId && p.BusinessId == draft.BusinessId);
+
+        if (party == null)
+        {
+            party = await _db.Parties
+                .FirstOrDefaultAsync(p => p.BusinessId == draft.BusinessId);
+
+            if (party == null)
+            {
+                party = new Party
+                {
+                    BusinessId = draft.BusinessId,
+                    Name = "Walk-in Cash Customer",
+                    StateCode = biz.StateCode,
+                    PartyType = "Customer"
+                };
+                _db.Parties.Add(party);
+                await _db.SaveChangesAsync();
+            }
+            draft.PartyId = party.Id;
+        }
 
         draft.InvoiceNumber = $"{biz.InvoicePrefix}{biz.NextInvoiceNumber++:D4}";
         draft.PlaceOfSupplyStateCode = party.StateCode;
@@ -29,7 +52,7 @@ public class BillingService
 
         foreach (var line in draft.Items)
         {
-            var item = await _db.Items.FirstAsync(i => i.Id == line.ItemId);
+            var item = await _db.Items.FirstAsync(i => i.Id == line.ItemId && i.BusinessId == draft.BusinessId);
             line.ItemName = item.Name;
             decimal gross = line.Qty * line.Rate;
             decimal taxable = item.IsTaxInclusive
@@ -84,7 +107,7 @@ public class BillingService
         string payload = $"upi://pay?pa={Uri.EscapeDataString(biz.UpiId)}&pn={Uri.EscapeDataString(biz.Name)}&am={amt:F2}&cu=INR&tn={Uri.EscapeDataString(inv.InvoiceNumber)}";
         using var qrGen = new QRCodeGenerator();
         using var qrData = qrGen.CreateQrCode(payload, QRCodeGenerator.ECCLevel.Q);
-        using var qrCode = new PngByteQRCode(qrData);
+        using var qrCode = new PngByteQRCode(data: qrData);
         return Convert.ToBase64String(qrCode.GetGraphic(8));
     }
 }

@@ -29,9 +29,13 @@ jobs:
         with:
           channel: 'stable'
 
-      - name: Install Dependencies
+      - name: Install Dependencies & Generate Launcher Icon
         working-directory: udyog_mobile
-        run: flutter pub get
+        run: |
+          flutter pub get
+          if [ -f "assets/images/udyog-logo.png" ]; then
+            dart run flutter_launcher_icons
+          fi
 
       - name: Build Android Release APK
         working-directory: udyog_mobile
