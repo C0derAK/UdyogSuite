@@ -13,7 +13,11 @@ public record BusinessUiConfig(
     string DefaultMode,
     string ItemLabel,
     string BatchOrHsnLabel,
-    string PartyLabel
+    string PartyLabel,
+    bool AllowPosBilling,
+    bool AllowAiForecast,
+    bool AllowKhata,
+    bool AllowPurchases
 );
 
 public class BusinessThemeService
@@ -86,7 +90,11 @@ public class BusinessThemeService
             biz?.DefaultColorMode ?? "light",
             itemLbl,
             codeLbl,
-            partyLbl
+            partyLbl,
+            biz?.AllowPosBilling ?? true,
+            biz?.AllowAiForecast ?? true,
+            biz?.AllowKhata ?? true,
+            biz?.AllowPurchases ?? true
         );
     }
 }

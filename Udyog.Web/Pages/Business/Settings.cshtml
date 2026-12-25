@@ -4,6 +4,7 @@
 @{
     ViewData["Title"] = "Business & Theme Setup";
     var ui = await ThemeService.GetCurrentUiAsync();
+    bool hasCustomQr = !string.IsNullOrEmpty(Model.CustomQrBase64);
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -18,7 +19,7 @@
     <div class="alert alert-info py-2 small">@Model.StatusMessage</div>
 }
 
-<!-- 0. Subscription Plan & Self-Service UPI QR Upgrade -->
+<!-- 0. Subscription Plan & Self-Service UPI / Custom QR / Bank Upgrade -->
 <div class="card udyog-card mb-4" style="border-left: 4px solid var(--udyog-primary, #0f62fe);">
     <div class="card-header bg-body fw-bold d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span>💎 Current Workspace Plan: <span class="badge bg-primary">@Model.Biz.PlanName</span></span>
@@ -53,19 +54,40 @@
             <div class="col-md-4">
                 <form method="post" asp-page-handler="RequestUpgrade" class="p-3 rounded-3 border bg-body h-100 d-flex flex-column justify-content-between">
                     <div>
-                        <div class="fw-semibold small mb-2">Instant UPI Upgrade (Pay &amp; Enter UTR)</div>
+                        <div class="fw-semibold small mb-2">Instant Plan Upgrade (Pay &amp; Enter UTR)</div>
                         <select name="requestedPlan" id="upgradePlanSelect" class="form-select form-select-sm mb-2" onchange="togglePlanQr()">
                             <option value="Pro">Pro Plan (₹@Model.ProPrice.ToString("N0")/mo)</option>
                             <option value="Enterprise">Enterprise Plan (₹@Model.EnterprisePrice.ToString("N0")/mo)</option>
                         </select>
-                        <div class="text-center my-2">
-                            <img id="qrProImg" src="data:image/png;base64,@Model.ProQrBase64" alt="Pro UPI QR" style="width:105px;height:105px;border-radius:8px;background:#fff;padding:4px;" />
-                            <img id="qrEntImg" src="data:image/png;base64,@Model.EnterpriseQrBase64" alt="Enterprise UPI QR" style="display:none;width:105px;height:105px;border-radius:8px;background:#fff;padding:4px;" />
-                            <div class="text-muted" style="font-size:11px;">UPI ID: <strong>@Model.PlatformUpiId</strong></div>
+
+                        @if (hasCustomQr)
+                        {
+                            <div class="btn-group btn-group-sm w-100 mb-2" role="group">
+                                <button type="button" id="btnAutoQr" class="btn btn-primary active" onclick="switchQrMode('auto')">Auto Amount QR</button>
+                                <button type="button" id="btnCustomQr" class="btn btn-outline-primary" onclick="switchQrMode('custom')">Merchant QR</button>
+                            </div>
+                        }
+
+                        <div class="text-center my-1">
+                            <div id="autoQrWrap">
+                                <img id="qrProImg" src="data:image/png;base64,@Model.ProQrBase64" alt="Pro UPI QR" style="width:105px;height:105px;border-radius:8px;background:#fff;padding:4px;" />
+                                <img id="qrEntImg" src="data:image/png;base64,@Model.EnterpriseQrBase64" alt="Enterprise UPI QR" style="display:none;width:105px;height:105px;border-radius:8px;background:#fff;padding:4px;" />
+                            </div>
+                            @if (hasCustomQr)
+                            {
+                                <div id="customQrWrap" style="display:none;">
+                                    <img src="@Model.CustomQrBase64" alt="Merchant Custom QR" style="width:105px;height:105px;border-radius:8px;background:#fff;padding:4px;object-fit:contain;" />
+                                </div>
+                            }
+                            <div class="text-muted mt-1" style="font-size:11px;">UPI ID: <strong>@Model.PlatformUpiId</strong></div>
+                            @if (!string.IsNullOrWhiteSpace(Model.BankAccountDetails))
+                            {
+                                <div class="text-muted mt-1" style="font-size:10.5px;">Bank: @Model.BankAccountDetails</div>
+                            }
                         </div>
                     </div>
-                    <div class="input-group input-group-sm mt-1">
-                        <input type="text" name="utrReference" class="form-control" placeholder="12-digit UPI UTR No" required />
+                    <div class="input-group input-group-sm mt-2">
+                        <input type="text" name="utrReference" class="form-control" placeholder="12-digit UPI / Bank UTR No" required />
                         <button type="submit" class="btn btn-success fw-semibold">Verify &amp; Upgrade</button>
                     </div>
                 </form>
@@ -489,6 +511,26 @@
         const plan = document.getElementById('upgradePlanSelect').value;
         document.getElementById('qrProImg').style.display = plan === 'Pro' ? 'inline-block' : 'none';
         document.getElementById('qrEntImg').style.display = plan === 'Enterprise' ? 'inline-block' : 'none';
+    }
+
+    function switchQrMode(mode) {
+        const autoWrap = document.getElementById('autoQrWrap');
+        const customWrap = document.getElementById('customQrWrap');
+        const btnAuto = document.getElementById('btnAutoQr');
+        const btnCustom = document.getElementById('btnCustomQr');
+        if (!autoWrap || !customWrap) return;
+
+        if (mode === 'custom') {
+            autoWrap.style.display = 'none';
+            customWrap.style.display = 'block';
+            btnCustom.className = 'btn btn-primary active';
+            btnAuto.className = 'btn btn-outline-primary';
+        } else {
+            autoWrap.style.display = 'block';
+            customWrap.style.display = 'none';
+            btnAuto.className = 'btn btn-primary active';
+            btnCustom.className = 'btn btn-outline-primary';
+        }
     }
 
     function toggleCustomIndustry() {

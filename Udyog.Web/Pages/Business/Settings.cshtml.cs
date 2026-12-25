@@ -37,6 +37,8 @@ public class SettingsModel : PageModel
     public decimal EnterprisePrice { get; set; } = 1499m;
     public string ProQrBase64 { get; set; } = string.Empty;
     public string EnterpriseQrBase64 { get; set; } = string.Empty;
+    public string? BankAccountDetails { get; set; }
+    public string? CustomQrBase64 { get; set; }
 
     [BindProperty] public string StaffName { get; set; } = string.Empty;
     [BindProperty] public string StaffEmail { get; set; } = string.Empty;
@@ -62,6 +64,8 @@ public class SettingsModel : PageModel
         PlatformUpiId = string.IsNullOrWhiteSpace(cfg.PlatformUpiId) ? "udyog-saas@upi" : cfg.PlatformUpiId;
         ProPrice = cfg.ProMonthlyPrice > 0 ? cfg.ProMonthlyPrice : 499m;
         EnterprisePrice = cfg.EnterpriseMonthlyPrice > 0 ? cfg.EnterpriseMonthlyPrice : 1499m;
+        BankAccountDetails = cfg.BankAccountDetails;
+        CustomQrBase64 = cfg.CustomQrBase64;
 
         ProQrBase64 = BuildSaasUpiQr(PlatformUpiId, ProPrice, "Pro");
         EnterpriseQrBase64 = BuildSaasUpiQr(PlatformUpiId, EnterprisePrice, "Enterprise");
@@ -81,7 +85,7 @@ public class SettingsModel : PageModel
         int bizId = _tenant.GetCurrentBusinessId();
         if (string.IsNullOrWhiteSpace(utrReference) || utrReference.Trim().Length < 6)
         {
-            StatusMessage = "Please enter your valid UPI UTR / Transaction Reference number (min 6 characters).";
+            StatusMessage = "Please enter your valid UPI / Bank UTR Reference number (min 6 characters).";
             return RedirectToPage();
         }
 

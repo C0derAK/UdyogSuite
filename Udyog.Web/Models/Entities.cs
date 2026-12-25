@@ -22,6 +22,12 @@ public class Business
     public string PlanName { get; set; } = "Free";
     public bool IsSuspended { get; set; } = false;
 
+    // Super Admin Per-Business Feature Switches (Start / Stop Features)
+    public bool AllowPosBilling { get; set; } = true;
+    public bool AllowAiForecast { get; set; } = true;
+    public bool AllowKhata { get; set; } = true;
+    public bool AllowPurchases { get; set; } = true;
+
     // Per-Business UI & Industry Customization
     public string IndustryPreset { get; set; } = "Retail";
     public string BrandColor { get; set; } = "#0f62fe";
@@ -189,7 +195,7 @@ public class BusinessExpense
 {
     public int Id { get; set; }
     public int BusinessId { get; set; }
-    [Required] public string Category { get; set; } = "General";    // Rent | Electricity | Feed & Seed | Fuel & Transport | Salary | Maintenance | General
+    [Required] public string Category { get; set; } = "General";
     [Required] public string Title { get; set; } = string.Empty;
     [Column(TypeName = "decimal(18,2)")] public decimal Amount { get; set; }
     public string PaymentMode { get; set; } = "Cash";
@@ -228,6 +234,8 @@ public class PlatformSetting
     public string PlatformUpiId { get; set; } = "udyog-saas@upi";
     public decimal ProMonthlyPrice { get; set; } = 499m;
     public decimal EnterpriseMonthlyPrice { get; set; } = 1499m;
+    public string? BankAccountDetails { get; set; }
+    public string? CustomQrBase64 { get; set; }
 }
 
 public class PlanUpgradeRequest
@@ -235,10 +243,9 @@ public class PlanUpgradeRequest
     public int Id { get; set; }
     public int BusinessId { get; set; }
     public Business? Business { get; set; }
-    [Required] public string RequestedPlan { get; set; } = "Pro";     // Pro | Enterprise
+    [Required] public string RequestedPlan { get; set; } = "Pro";
     public decimal AmountPaid { get; set; }
     [Required] public string UtrReference { get; set; } = string.Empty;
-    public string Status { get; set; } = "Pending";                     // Pending | Approved | Rejected
+    public string Status { get; set; } = "Pending";
     public DateTime RequestedAt { get; set; } = DateTime.UtcNow;
 }
-

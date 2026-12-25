@@ -26,17 +26,26 @@ public class DashboardModel : PageModel
     public List<PlanUpgradeRequest> PendingUpgrades { get; set; } = new();
 
     [BindProperty] public PlatformSetting GreetingSettings { get; set; } = new();
+    [BindProperty] public IFormFile? CustomQrFile { get; set; }
     [TempData] public string? StatusMessage { get; set; }
 
     public class BusinessRow
     {
         public int Id { get; set; }
         public string Name { get; set; } = string.Empty;
+        public string IndustryPreset { get; set; } = "Retail";
         public string GSTIN { get; set; } = string.Empty;
         public string OwnerEmail { get; set; } = string.Empty;
         public string PlanName { get; set; } = "Free";
         public bool IsSuspended { get; set; }
+        public bool AllowPosBilling { get; set; }
+        public bool AllowAiForecast { get; set; }
+        public bool AllowKhata { get; set; }
+        public bool AllowPurchases { get; set; }
         public int InvoiceCount { get; set; }
+        public int ItemCount { get; set; }
+        public int StaffCount { get; set; }
+        public int AiModelCount { get; set; }
         public decimal TotalSales { get; set; }
     }
 
@@ -59,8 +68,8 @@ public class DashboardModel : PageModel
         TotalUsers = await _db.Users.CountAsync();
         TotalInvoices = await _db.Invoices.CountAsync();
 
-        var totalDouble = await _db.Invoices.SumAsync(i => (double?)i.GrandTotal) ?? 0.0;
-        PlatformGmv = (decimal)totalDouble;
+        var allGrandTotals = await _db.Invoices.Select(i => i.GrandTotal).ToListAsync();
+        PlatformGmv = allGrandTotals.Sum();
 
         long totalBytes = await _db.AiModels.SumAsync(m => (long?)m.ModelBytes.Length) ?? 0L;
         ModelsStorageMb = Math.Round(totalBytes / (1024.0 * 1024.0), 2);
@@ -69,31 +78,8 @@ public class DashboardModel : PageModel
 
         var bizList = await _db.Businesses.OrderByDescending(x => x.Id).ToListAsync();
         var usersList = await _db.Users.ToListAsync();
-        var invoiceStats = await _db.Invoices
-            .GroupBy(i => i.BusinessId)
-            .Select(g => new
-            {
-                BusinessId = g.Key,
-                Count = g.Count(),
-                Sum = g.Sum(x => (double)x.GrandTotal)
-            })
-            .ToListAsync();
-
-        Businesses = bizList.Select(b =>
-        {
-            var stat = invoiceStats.FirstOrDefault(s => s.BusinessId == b.Id);
-            return new BusinessRow
-            {
-                Id = b.Id,
-                Name = b.Name,
-                GSTIN = b.GSTIN,
-                PlanName = b.PlanName,
-                IsSuspended = b.IsSuspended,
-                OwnerEmail = usersList.FirstOrDefault(u => u.BusinessId == b.Id)?.Email ?? "-",
-                InvoiceCount = stat?.Count ?? 0,
-                TotalSales = (decimal)(stat?.Sum ?? 0.0)
-            };
-        }).ToList();
+        var itemsList = await _db.Items.Select(i => new { i.BusinessId }).ToListAsync();
+        var invoicesList = await _db.Invoices.Select(i => new { i.BusinessId, i.GrandTotal }).ToListAsync();
 
         AllModels = await _db.AiModels
             .Select(m => new ModelRow
@@ -111,6 +97,33 @@ public class DashboardModel : PageModel
             .OrderByDescending(m => m.CreatedAt)
             .ToListAsync();
 
+        Businesses = bizList.Select(b =>
+        {
+            var bizInvoices = invoicesList.Where(i => i.BusinessId == b.Id).ToList();
+            return new BusinessRow
+            {
+                Id = b.Id,
+                Name = b.Name,
+                IndustryPreset = b.IndustryPreset == "Custom" && !string.IsNullOrWhiteSpace(b.CustomIndustryName)
+                    ? b.CustomIndustryName
+                    : b.IndustryPreset,
+                GSTIN = b.GSTIN,
+                PlanName = b.PlanName,
+                IsSuspended = b.IsSuspended,
+                AllowPosBilling = b.AllowPosBilling,
+                AllowAiForecast = b.AllowAiForecast,
+                AllowKhata = b.AllowKhata,
+                AllowPurchases = b.AllowPurchases,
+                OwnerEmail = usersList.FirstOrDefault(u => u.BusinessId == b.Id && u.Role == "Owner")?.Email
+                             ?? usersList.FirstOrDefault(u => u.BusinessId == b.Id)?.Email ?? "-",
+                InvoiceCount = bizInvoices.Count,
+                ItemCount = itemsList.Count(x => x.BusinessId == b.Id),
+                StaffCount = usersList.Count(u => u.BusinessId == b.Id),
+                AiModelCount = AllModels.Count(m => m.BusinessId == b.Id),
+                TotalSales = bizInvoices.Sum(x => x.GrandTotal)
+            };
+        }).ToList();
+
         PendingResets = await _db.PasswordResetRequests
             .Where(r => r.Status == "Pending")
             .OrderByDescending(r => r.RequestedAt)
@@ -123,24 +136,56 @@ public class DashboardModel : PageModel
             .ToListAsync();
     }
 
-    public async Task<IActionResult> OnPostSaveGreetingAsync()
+    public async Task<IActionResult> OnPostSaveGreetingAsync(bool clearCustomQr = false)
     {
         var existing = await _db.PlatformSettings.FirstOrDefaultAsync();
-        if (existing == null)
+        bool isNew = existing == null;
+        if (isNew)
         {
-            _db.PlatformSettings.Add(GreetingSettings);
+            existing = new PlatformSetting();
+            _db.PlatformSettings.Add(existing);
         }
-        else
+
+        existing!.WelcomeTitle = GreetingSettings.WelcomeTitle;
+        existing.WelcomeSubtitle = GreetingSettings.WelcomeSubtitle;
+        existing.LogoutMessage = GreetingSettings.LogoutMessage;
+        existing.PlatformUpiId = string.IsNullOrWhiteSpace(GreetingSettings.PlatformUpiId) ? "udyog-saas@upi" : GreetingSettings.PlatformUpiId.Trim();
+        existing.ProMonthlyPrice = GreetingSettings.ProMonthlyPrice > 0 ? GreetingSettings.ProMonthlyPrice : 499m;
+        existing.EnterpriseMonthlyPrice = GreetingSettings.EnterpriseMonthlyPrice > 0 ? GreetingSettings.EnterpriseMonthlyPrice : 1499m;
+        existing.BankAccountDetails = string.IsNullOrWhiteSpace(GreetingSettings.BankAccountDetails) ? null : GreetingSettings.BankAccountDetails.Trim();
+
+        if (clearCustomQr)
         {
-            existing.WelcomeTitle = GreetingSettings.WelcomeTitle;
-            existing.WelcomeSubtitle = GreetingSettings.WelcomeSubtitle;
-            existing.LogoutMessage = GreetingSettings.LogoutMessage;
-            existing.PlatformUpiId = string.IsNullOrWhiteSpace(GreetingSettings.PlatformUpiId) ? "udyog-saas@upi" : GreetingSettings.PlatformUpiId.Trim();
-            existing.ProMonthlyPrice = GreetingSettings.ProMonthlyPrice > 0 ? GreetingSettings.ProMonthlyPrice : 499m;
-            existing.EnterpriseMonthlyPrice = GreetingSettings.EnterpriseMonthlyPrice > 0 ? GreetingSettings.EnterpriseMonthlyPrice : 1499m;
+            existing.CustomQrBase64 = null;
         }
+        else if (CustomQrFile != null && CustomQrFile.Length > 0 && CustomQrFile.Length <= 2 * 1024 * 1024)
+        {
+            using var ms = new MemoryStream();
+            await CustomQrFile.CopyToAsync(ms);
+            string mime = string.IsNullOrWhiteSpace(CustomQrFile.ContentType) ? "image/png" : CustomQrFile.ContentType;
+            existing.CustomQrBase64 = $"data:{mime};base64,{Convert.ToBase64String(ms.ToArray())}";
+        }
+
         await _db.SaveChangesAsync();
-        StatusMessage = "Updated platform branding, UPI ID, and subscription pricing!";
+        StatusMessage = "Updated platform branding, payment QR, bank details, and subscription pricing!";
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostToggleFeatureAsync(int businessId, string feature)
+    {
+        var biz = await _db.Businesses.FindAsync(businessId);
+        if (biz != null)
+        {
+            switch (feature)
+            {
+                case "POS": biz.AllowPosBilling = !biz.AllowPosBilling; break;
+                case "AI": biz.AllowAiForecast = !biz.AllowAiForecast; break;
+                case "KHATA": biz.AllowKhata = !biz.AllowKhata; break;
+                case "PURCHASE": biz.AllowPurchases = !biz.AllowPurchases; break;
+            }
+            await _db.SaveChangesAsync();
+            StatusMessage = $"Updated '{feature}' module access for {biz.Name}.";
+        }
         return RedirectToPage();
     }
 

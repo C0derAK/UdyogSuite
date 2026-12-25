@@ -3,6 +3,7 @@
 @{
     var isAuth = User.Identity?.IsAuthenticated == true;
     var isCashier = User.IsInRole("Cashier");
+    var isSuperAdmin = User.IsInRole("SuperAdmin");
     var ui = isAuth ? await ThemeService.GetCurrentUiAsync() : null;
     var currentPath = Context.Request.Path.Value ?? "";
 
@@ -83,28 +84,40 @@ else
                     </a>
                 }
 
-                <a class="nav-link @(currentPath.Contains("/Invoices") ? "active" : "")" asp-page="/Invoices/Create">
-                    <span>🧾</span> GST Billing &amp; POS
-                </a>
+                @if (isSuperAdmin || ui.AllowPosBilling)
+                {
+                    <a class="nav-link @(currentPath.Contains("/Invoices") ? "active" : "")" asp-page="/Invoices/Create">
+                        <span>🧾</span> GST Billing &amp; POS
+                    </a>
+                }
 
-                <a class="nav-link @(currentPath.Contains("/Parties/Ledger") ? "active" : "")" asp-page="/Parties/Ledger">
-                    <span>📒</span> Khata &amp; Reminders
-                </a>
+                @if (isSuperAdmin || ui.AllowKhata)
+                {
+                    <a class="nav-link @(currentPath.Contains("/Parties/Ledger") ? "active" : "")" asp-page="/Parties/Ledger">
+                        <span>📒</span> Khata &amp; Reminders
+                    </a>
+                }
 
                 @if (!isCashier)
                 {
-                    <a class="nav-link @(currentPath.Contains("/Purchases") ? "active" : "")" asp-page="/Purchases/Create">
-                        <span>📦</span> Purchase &amp; Stock-In
-                    </a>
-                    <a class="nav-link @(currentPath.Contains("/AiStudio") ? "active" : "")" asp-page="/AiStudio">
-                        <span>📈</span> AI Sales Forecast
-                    </a>
+                    @if (isSuperAdmin || ui.AllowPurchases)
+                    {
+                        <a class="nav-link @(currentPath.Contains("/Purchases") ? "active" : "")" asp-page="/Purchases/Create">
+                            <span>📦</span> Purchase &amp; Stock-In
+                        </a>
+                    }
+                    @if (isSuperAdmin || ui.AllowAiForecast)
+                    {
+                        <a class="nav-link @(currentPath.Contains("/AiStudio") ? "active" : "")" asp-page="/AiStudio">
+                            <span>📈</span> AI Sales Forecast
+                        </a>
+                    }
                     <a class="nav-link @(currentPath.Contains("/Business/Settings") ? "active" : "")" asp-page="/Business/Settings">
                         <span>⚙️</span> Business &amp; Theme Setup
                     </a>
                 }
 
-                @if (User.IsInRole("SuperAdmin"))
+                @if (isSuperAdmin)
                 {
                     <div class="text-uppercase text-warning fw-bold px-2 mt-4 mb-2" style="font-size:11px;letter-spacing:0.06em;">Platform Admin</div>
                     <a class="nav-link text-warning @(currentPath.Contains("/Admin") ? "active" : "")" asp-page="/Admin/Dashboard">
@@ -134,7 +147,10 @@ else
                 </div>
 
                 <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                    <a asp-page="/Invoices/Create" class="btn btn-udyog-primary btn-sm px-2 px-sm-3">+ New Bill</a>
+                    @if (isSuperAdmin || ui.AllowPosBilling)
+                    {
+                        <a asp-page="/Invoices/Create" class="btn btn-udyog-primary btn-sm px-2 px-sm-3">+ New Bill</a>
+                    }
                     <div class="dropdown">
                         <button class="btn btn-outline-secondary btn-sm dropdown-toggle text-truncate" style="max-width:150px;" type="button" data-bs-toggle="dropdown">
                             👤 @User.Identity!.Name
