@@ -1,6 +1,10 @@
 ﻿import 'package:fl_chart/fl_chart.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 import '../services/sync_forecast_service.dart';
 import '../theme/udyog_theme_controller.dart';
@@ -25,6 +29,7 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
   int _tabIndex = 0;
   bool _loading = true;
   String _searchQuery = '';
+  String _docType = 'TaxInvoice';
 
   Map<String, dynamic>? _dashboard;
   List<Map<String, dynamic>> _parties = [];
@@ -79,7 +84,7 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
     final q = _searchQuery.toLowerCase();
     return _catalog.where((item) {
       final name = (item['name'] ?? '').toString().toLowerCase();
-      final hsn = (item['hsnCode'] ?? '').toString().toLowerCase();
+      final hsn = (item['hsnSac'] ?? item['hsnCode'] ?? '').toString().toLowerCase();
       final sku = (item['skuBarcode'] ?? '').toString().toLowerCase();
       return name.contains(q) || hsn.contains(q) || sku.contains(q);
     }).toList();
@@ -140,7 +145,7 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
                     final code = raw.toLowerCase();
                     final match = _catalog.where((it) =>
                         (it['skuBarcode'] ?? '').toString().toLowerCase() == code ||
-                        (it['hsnCode'] ?? '').toString().toLowerCase() == code ||
+                        (it['hsnSac'] ?? it['hsnCode'] ?? '').toString().toLowerCase() == code ||
                         (it['name'] ?? '').toString().toLowerCase().contains(code)).firstOrNull;
 
                     if (match != null) {
@@ -158,6 +163,278 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
                   },
                 ),
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _printBillPdf({
+    required String partyName,
+    required String docNumber,
+    required String dateStr,
+    required double grandTotal,
+    required double balanceDue,
+    required List<Map<String, dynamic>> lines,
+    bool isThermal80mm = true,
+  }) async {
+    final doc = pw.Document();
+    final upi = (_dashboard?['upiId'] ?? '').toString();
+    final pageFormat = isThermal80mm ? PdfPageFormat.roll80 : PdfPageFormat.a4;
+
+    doc.addPage(
+      pw.Page(
+        pageFormat: pageFormat,
+        margin: const pw.EdgeInsets.all(10),
+        build: (pw.Context context) {
+          return pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Center(
+                child: pw.Text(
+                  widget.themeCtrl.businessName,
+                  style: pw.TextStyle(fontSize: isThermal80mm ? 13 : 18, fontWeight: pw.FontWeight.bold),
+                ),
+              ),
+              pw.SizedBox(height: 4),
+              pw.Center(child: pw.Text('GST INVOICE: $docNumber', style: const pw.TextStyle(fontSize: 10))),
+              pw.Center(child: pw.Text('Date: $dateStr', style: const pw.TextStyle(fontSize: 9))),
+              pw.Divider(),
+              pw.Text('Billed To: $partyName', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+              pw.SizedBox(height: 6),
+              pw.TableHelper.fromTextArray(
+                headerStyle: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+                cellStyle: const pw.TextStyle(fontSize: 8),
+                headers: ['Item', 'Qty', 'Total'],
+                data: lines.map((l) {
+                  final name = (l['itemName'] ?? l['name'] ?? '').toString();
+                  final qty = (l['qty'] ?? 1).toString();
+                  final amt = ((l['lineTotal'] ?? l['salePrice'] ?? 0) as num).toStringAsFixed(2);
+                  return [name, qty, 'Rs.$amt'];
+                }).toList(),
+              ),
+              pw.Divider(),
+              pw.Align(
+                alignment: pw.Alignment.centerRight,
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    pw.Text('Grand Total: Rs.${grandTotal.toStringAsFixed(2)}',
+                        style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                    pw.Text('Balance Due: Rs.${balanceDue.toStringAsFixed(2)}',
+                        style: const pw.TextStyle(fontSize: 9)),
+                  ],
+                ),
+              ),
+              if (upi.isNotEmpty) ...[
+                pw.SizedBox(height: 8),
+                pw.Center(
+                  child: pw.BarcodeWidget(
+                    barcode: pw.Barcode.qrCode(),
+                    data: 'upi://pay?pa=$upi&pn=${Uri.encodeComponent(widget.themeCtrl.businessName)}&am=${(balanceDue > 0 ? balanceDue : grandTotal).toStringAsFixed(2)}&cu=INR',
+                    width: 75,
+                    height: 75,
+                  ),
+                ),
+                pw.SizedBox(height: 3),
+                pw.Center(child: pw.Text('Scan to Pay: $upi', style: const pw.TextStyle(fontSize: 8))),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+
+    await Printing.layoutPdf(onLayout: (PdfPageFormat format) async => doc.save());
+  }
+
+  void _openLogExpenseSheet() {
+    final titleCtrl = TextEditingController();
+    final amountCtrl = TextEditingController();
+    String category = 'Feed & Seed';
+    String mode = 'Cash';
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.only(
+            left: 16,
+            right: 16,
+            top: 16,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('💸 Log Business / Farm Expense', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: category,
+                decoration: const InputDecoration(labelText: 'Category', border: OutlineInputBorder()),
+                items: const [
+                  DropdownMenuItem(value: 'Feed & Seed', child: Text('Feed, Seed & Farm Inputs')),
+                  DropdownMenuItem(value: 'Fuel & Transport', child: Text('Fuel, Diesel & Transport')),
+                  DropdownMenuItem(value: 'Electricity', child: Text('Electricity & Water')),
+                  DropdownMenuItem(value: 'Salary', child: Text('Staff & Worker Salary')),
+                  DropdownMenuItem(value: 'Rent', child: Text('Shop / Farm Rent')),
+                  DropdownMenuItem(value: 'General', child: Text('General Expense')),
+                ],
+                onChanged: (v) => setModalState(() => category = v ?? 'General'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: titleCtrl,
+                decoration: const InputDecoration(labelText: 'Description / Title', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: amountCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(labelText: 'Amount (\u20B9)', border: OutlineInputBorder()),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: mode,
+                      decoration: const InputDecoration(labelText: 'Mode', border: OutlineInputBorder()),
+                      items: const [
+                        DropdownMenuItem(value: 'Cash', child: Text('Cash')),
+                        DropdownMenuItem(value: 'UPI', child: Text('UPI')),
+                        DropdownMenuItem(value: 'Bank Transfer', child: Text('Bank')),
+                      ],
+                      onChanged: (v) => setModalState(() => mode = v ?? 'Cash'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              FilledButton(
+                onPressed: () async {
+                  final amt = double.tryParse(amountCtrl.text) ?? 0;
+                  if (titleCtrl.text.trim().isEmpty || amt <= 0) return;
+                  Navigator.pop(ctx);
+                  final ok = await widget.service.addExpense(
+                    category: category,
+                    title: titleCtrl.text.trim(),
+                    amount: amt,
+                    paymentMode: mode,
+                  );
+                  if (ok) await _initData();
+                },
+                child: const Text('Save Expense'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openWhatsAppEditor({
+    required String partyName,
+    required String phone,
+    required String docNumber,
+    required double grandTotal,
+    required double balanceDue,
+    required List<Map<String, dynamic>> lines,
+  }) {
+    String digits = phone.replaceAll(RegExp(r'\D'), '');
+    if (digits.length == 10) digits = '91$digits';
+    final phoneCtrl = TextEditingController(text: digits);
+
+    final buffer = StringBuffer()
+      ..writeln('Namaste *$partyName*,')
+      ..writeln()
+      ..writeln('*INVOICE / DOC: $docNumber*')
+      ..writeln('From: *${widget.themeCtrl.businessName}*')
+      ..writeln()
+      ..writeln('*Items:*');
+    for (final l in lines) {
+      buffer.writeln('• ${l['itemName'] ?? l['name']} x ${l['qty']} = \u20B9${((l['lineTotal'] ?? l['salePrice']) as num).toStringAsFixed(2)}');
+    }
+    buffer
+      ..writeln()
+      ..writeln('*Grand Total: \u20B9${grandTotal.toStringAsFixed(2)}*')
+      ..writeln('*Balance Due: \u20B9${balanceDue.toStringAsFixed(2)}*');
+    final upi = (_dashboard?['upiId'] ?? '').toString();
+    if (upi.isNotEmpty) {
+      buffer.writeln('Pay via UPI: *$upi*');
+    }
+
+    final msgCtrl = TextEditingController(text: buffer.toString());
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 16,
+          bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('💬 Share or Print Bill', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            TextField(
+              controller: phoneCtrl,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(labelText: 'WhatsApp Number (with 91)', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: msgCtrl,
+              maxLines: 6,
+              decoration: const InputDecoration(labelText: 'Customize Bill Message', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _printBillPdf(
+                      partyName: partyName,
+                      docNumber: docNumber,
+                      dateStr: DateTime.now().toString().substring(0, 10),
+                      grandTotal: grandTotal,
+                      balanceDue: balanceDue,
+                      lines: lines,
+                      isThermal80mm: true,
+                    ),
+                    icon: const Icon(Icons.print),
+                    label: const Text('Print PDF'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () async {
+                      final cleanPhone = phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
+                      final encoded = Uri.encodeComponent(msgCtrl.text);
+                      const base = 'https://wa.me';
+                      final uri = Uri.parse(cleanPhone.isNotEmpty
+                          ? '$base$cleanPhone?text=$encoded'
+                          : '$base?text=$encoded');
+                      await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    },
+                    icon: const Icon(Icons.send),
+                    label: const Text('WhatsApp'),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -188,13 +465,23 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Review GST Cart & Checkout', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const Text('Review Cart & Checkout', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
                 ],
               ),
-              const Divider(),
+              DropdownButtonFormField<String>(
+                initialValue: _docType,
+                decoration: const InputDecoration(labelText: 'Document Type', border: OutlineInputBorder(), isDense: true),
+                items: const [
+                  DropdownMenuItem(value: 'TaxInvoice', child: Text('Tax Invoice (Deducts Stock)')),
+                  DropdownMenuItem(value: 'Estimate', child: Text('Quotation / Estimate (No Stock)')),
+                  DropdownMenuItem(value: 'CreditNote', child: Text('Credit Note / Sales Return')),
+                ],
+                onChanged: (v) => setModalState(() => _docType = v ?? 'TaxInvoice'),
+              ),
+              const SizedBox(height: 8),
               ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 240),
+                constraints: const BoxConstraints(maxHeight: 200),
                 child: ListView.builder(
                   shrinkWrap: true,
                   itemCount: _cart.length,
@@ -234,25 +521,27 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
                   },
                 ),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: paidCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'Amount Received (\u20B9) — Leave lower for Khata Due',
-                  border: OutlineInputBorder(),
+              if (_docType != 'Estimate') ...[
+                const SizedBox(height: 8),
+                TextField(
+                  controller: paidCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'Amount Received (\u20B9) — Leave lower for Khata Due',
+                    border: OutlineInputBorder(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 14),
+              ],
+              const SizedBox(height: 12),
               FilledButton.icon(
                 onPressed: () async {
                   Navigator.pop(ctx);
-                  final paid = double.tryParse(paidCtrl.text) ?? _cartTotal;
+                  final paid = _docType == 'Estimate' ? 0.0 : (double.tryParse(paidCtrl.text) ?? _cartTotal);
                   await _saveBillOffline(amountPaid: paid);
                 },
                 icon: const Icon(Icons.check_circle),
                 style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-                label: Text('Generate & Sync Bill (\u20B9${_cartTotal.toStringAsFixed(2)})'),
+                label: Text('Generate & Sync (\u20B9${_cartTotal.toStringAsFixed(2)})'),
               ),
             ],
           ),
@@ -263,22 +552,41 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
 
   Future<void> _saveBillOffline({required double amountPaid}) async {
     if (_cart.isEmpty) return;
+    final snapshotItems = _cart.map((c) => {
+      'itemName': c['name'],
+      'qty': c['qty'],
+      'lineTotal': (c['salePrice'] as num).toDouble() * (c['qty'] as int) * (1 + (c['taxRate'] as num).toDouble() / 100),
+    }).toList();
+    final total = _cartTotal;
+    final due = _docType == 'Estimate' ? 0.0 : (total - amountPaid).clamp(0.0, total);
+    final selectedParty = _parties.where((p) => p['id'] == _selectedPartyId).firstOrNull;
+
     await widget.service.saveInvoiceOffline({
       'clientUuid': const Uuid().v4(),
       'partyId': _selectedPartyId ?? 0,
+      'documentType': _docType,
       'amountPaid': amountPaid,
       'items': _cart.map((c) => {
         'itemId': c['id'],
         'qty': c['qty'],
         'rate': c['salePrice'],
+        'discountPercent': 0,
         'taxRate': c['taxRate'],
       }).toList(),
     });
-    setState(() => _cart.clear());
+    setState(() {
+      _cart.clear();
+      _docType = 'TaxInvoice';
+    });
     await _initData();
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('GST Bill saved & synced with Udyog Cloud!')),
+      _openWhatsAppEditor(
+        partyName: selectedParty?['name']?.toString() ?? 'Customer',
+        phone: selectedParty?['phone']?.toString() ?? '',
+        docNumber: 'NEW BILL',
+        grandTotal: total,
+        balanceDue: due,
+        lines: snapshotItems,
       );
     }
   }
@@ -294,14 +602,11 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
               width: 30,
               height: 30,
               padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(7),
-              ),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(7)),
               child: Image.asset(
                 'assets/images/udyog-logo.png',
                 fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => const Icon(Icons.storefront, size: 22, color: Color(0xFF0F62FE)),
+                errorBuilder: (context, error, stackTrace) => const Icon(Icons.storefront, size: 22, color: Color(0xFF0F62FE)),
               ),
             ),
             const SizedBox(width: 8),
@@ -342,14 +647,11 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
     );
   }
 
-  // =========================================================================
-  // TAB 1: EXECUTIVE SALES & GST DASHBOARD
-  // =========================================================================
   Widget _buildDashboardTab() {
     final rev = ((_dashboard?['totalRevenue'] ?? 0) as num).toDouble();
-    final gst = ((_dashboard?['totalGst'] ?? 0) as num).toDouble();
+    final profit = ((_dashboard?['netProfit'] ?? 0) as num).toDouble();
     final khata = ((_dashboard?['pendingKhata'] ?? 0) as num).toDouble();
-    final lowCount = (_dashboard?['lowStockCount'] ?? 0) as int;
+    final expenses = ((_dashboard?['totalExpenses'] ?? 0) as num).toDouble();
     final recent = (_dashboard?['recentInvoices'] as List?) ?? [];
 
     return RefreshIndicator(
@@ -359,9 +661,9 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
         children: [
           Row(
             children: [
-              Expanded(child: _kpiCard('Total Revenue', '\u20B9${rev.toStringAsFixed(0)}', Colors.blue)),
+              Expanded(child: _kpiCard('Net Sales', '\u20B9${rev.toStringAsFixed(0)}', Colors.blue)),
               const SizedBox(width: 10),
-              Expanded(child: _kpiCard('GST Collected', '\u20B9${gst.toStringAsFixed(0)}', Colors.green)),
+              Expanded(child: _kpiCard('Net Profit (P&L)', '\u20B9${profit.toStringAsFixed(0)}', profit >= 0 ? Colors.green : Colors.red)),
             ],
           ),
           const SizedBox(height: 10),
@@ -369,18 +671,27 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
             children: [
               Expanded(child: _kpiCard('Pending Khata', '\u20B9${khata.toStringAsFixed(0)}', Colors.orange)),
               const SizedBox(width: 10),
-              Expanded(child: _kpiCard('Low Stock Alerts', '$lowCount items', Colors.red)),
+              Expanded(child: _kpiCard('Total Expenses', '\u20B9${expenses.toStringAsFixed(0)}', Colors.redAccent)),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Recent GST Invoices', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              TextButton.icon(
-                onPressed: () => setState(() => _tabIndex = 1),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('New Bill'),
+              const Text('Recent Documents', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: _openLogExpenseSheet,
+                    icon: const Icon(Icons.receipt_long, size: 17, color: Colors.red),
+                    label: const Text('+ Expense', style: TextStyle(color: Colors.red)),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => setState(() => _tabIndex = 1),
+                    icon: const Icon(Icons.add, size: 17),
+                    label: const Text('New Bill'),
+                  ),
+                ],
               ),
             ],
           ),
@@ -394,19 +705,40 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
           else
             ...recent.map((inv) {
               final due = ((inv['balanceDue'] ?? 0) as num).toDouble();
+              final grand = ((inv['grandTotal'] ?? 0) as num).toDouble();
+              final lines = List<Map<String, dynamic>>.from(inv['items'] ?? []);
               return Card(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
                   title: Text('${inv['invoiceNumber']} \u2022 ${inv['partyName']}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                  subtitle: Text('Date: ${inv['date']}'),
-                  trailing: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                  subtitle: Text('${inv['date']} \u2022 \u20B9${grand.toStringAsFixed(0)} (${due <= 0 ? 'Paid' : 'Due \u20B9${due.toStringAsFixed(0)}'})'),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('\u20B9${((inv['grandTotal'] ?? 0) as num).toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                      Text(
-                        due <= 0 ? 'Paid' : 'Due \u20B9${due.toStringAsFixed(0)}',
-                        style: TextStyle(fontSize: 11, color: due <= 0 ? Colors.green : Colors.orange, fontWeight: FontWeight.w600),
+                      IconButton(
+                        icon: const Icon(Icons.print_outlined),
+                        tooltip: 'Print Receipt',
+                        onPressed: () => _printBillPdf(
+                          partyName: inv['partyName'] ?? 'Customer',
+                          docNumber: inv['invoiceNumber'] ?? '',
+                          dateStr: inv['date'] ?? '',
+                          grandTotal: grand,
+                          balanceDue: due,
+                          lines: lines,
+                          isThermal80mm: true,
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.share, color: Colors.green),
+                        tooltip: 'Share on WhatsApp',
+                        onPressed: () => _openWhatsAppEditor(
+                          partyName: inv['partyName'] ?? 'Customer',
+                          phone: inv['partyPhone'] ?? '',
+                          docNumber: inv['invoiceNumber'] ?? '',
+                          grandTotal: grand,
+                          balanceDue: due,
+                          lines: lines,
+                        ),
                       ),
                     ],
                   ),
@@ -434,9 +766,6 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
     );
   }
 
-  // =========================================================================
-  // TAB 2: POS BILLING WITH CUSTOMER SELECTOR, CAMERA BARCODE SCAN & CART
-  // =========================================================================
   Widget _buildPosTab() {
     final items = _filteredCatalog;
     return Column(
@@ -493,7 +822,7 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
               ? const Center(child: Text('No matching items found.'))
               : ListView.separated(
                   itemCount: items.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  separatorBuilder: (context, index) => const Divider(height: 1),
                   itemBuilder: (_, idx) {
                     final item = items[idx];
                     final inCartIdx = _cart.indexWhere((c) => c['id'] == item['id']);
@@ -544,7 +873,7 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                       ),
                       if (_cart.isNotEmpty)
-                        const Text('Tap to edit quantities or split Khata payment', style: TextStyle(fontSize: 11, color: Colors.blue)),
+                        const Text('Tap to choose Invoice/Estimate or Khata payment', style: TextStyle(fontSize: 11, color: Colors.blue)),
                     ],
                   ),
                 ),
@@ -561,9 +890,6 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
     );
   }
 
-  // =========================================================================
-  // TAB 3: AI SALES FORECAST CHART & DAILY BREAKDOWN
-  // =========================================================================
   Widget _buildForecastTab() {
     final daily = (_forecast?['daily'] as List?) ?? [];
     final spots = daily.asMap().entries

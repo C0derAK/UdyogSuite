@@ -59,16 +59,18 @@ else
 
     <div class="udyog-wrapper">
         <aside class="udyog-sidebar p-3 d-flex flex-column no-print" id="udyogSidebar">
-            <div class="d-flex align-items-center justify-content-between mb-4 px-2 pt-1">
-                <div class="min-w-0">
+            <div class="d-flex align-items-start justify-content-between mb-4 px-2 pt-1 gap-2">
+                <div class="overflow-hidden" style="max-width: 195px;">
                     <div class="d-flex align-items-center gap-2">
-                        <img src="~/images/udyog-logo.png" alt="Udyog Logo" width="30" height="30" class="rounded-2 object-fit-contain" />
+                        <img src="~/images/udyog-logo.png" alt="Udyog Logo" width="30" height="30" class="rounded-2 object-fit-contain flex-shrink-0" />
                         <span class="fs-4 fw-bold text-white">Udyog</span>
-                        <span class="badge" style="background-color:@ui!.BrandColor">@ui.IndustryPreset</span>
                     </div>
-                    <div class="small text-secondary text-truncate mt-1">@ui.BusinessName</div>
+                    <div class="mt-1">
+                        <span class="badge d-inline-block text-truncate" style="background-color:@ui!.BrandColor; max-width:190px;" title="@ui.IndustryPreset">@ui.IndustryPreset</span>
+                    </div>
+                    <div class="small text-secondary text-truncate mt-1" title="@ui.BusinessName">@ui.BusinessName</div>
                 </div>
-                <button class="btn btn-sm btn-outline-secondary d-lg-none" onclick="toggleSidebar()">✕</button>
+                <button class="btn btn-sm btn-outline-secondary d-lg-none flex-shrink-0" onclick="toggleSidebar()">✕</button>
             </div>
 
             <nav class="nav flex-column flex-grow-1">

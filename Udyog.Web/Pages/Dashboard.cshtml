@@ -2,21 +2,28 @@
 @model Udyog.Pages.DashboardModel
 @inject Udyog.Services.BusinessThemeService ThemeService
 @{
-    ViewData["Title"] = "Sales & GST Analytics";
+    ViewData["Title"] = "Sales, Profit & GST Analytics";
     var ui = await ThemeService.GetCurrentUiAsync();
+    bool isFreePlan = string.Equals(Model.CurrentBusiness.PlanName, "Free", StringComparison.OrdinalIgnoreCase);
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
-        <h4 class="fw-bold mb-0">Sales &amp; GST Executive Dashboard</h4>
-        <span class="text-muted small">Real-time revenue, tax liability, and inventory health for @Model.CurrentBusiness.Name</span>
+        <div class="d-flex align-items-center gap-2">
+            <h4 class="fw-bold mb-0">Sales, Net Profit &amp; GST Executive Dashboard</h4>
+            <span class="badge @(isFreePlan ? "bg-secondary" : "bg-primary")">@Model.CurrentBusiness.PlanName Plan</span>
+        </div>
+        <span class="text-muted small">Real-time revenue, expenses, tax liability, and inventory health for @Model.CurrentBusiness.Name</span>
     </div>
     <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-outline-danger btn-sm px-3" data-bs-toggle="modal" data-bs-target="#addExpenseModal">
+            💸 + Log Expense
+        </button>
         <a asp-page="/Business/Settings" asp-page-handler="DownloadGstr1" class="btn btn-outline-success btn-sm px-3">
-            📥 Download GSTR-1 (.xlsx)
+            📥 GSTR-1 (.xlsx)
         </a>
         <a asp-page="/AiStudio" class="btn btn-outline-primary btn-sm px-3">
-            📈 Open AI Forecast
+            📈 AI Forecast
         </a>
         <a asp-page="/Invoices/Create" class="btn btn-udyog-primary btn-sm px-3">
             + Create GST Bill
@@ -24,21 +31,37 @@
     </div>
 </div>
 
+@if (isFreePlan)
+{
+    <div class="alert alert-primary d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3 mb-3 small">
+        <div>
+            <strong>Free Plan Quota:</strong> You have used <strong>@Model.ThisMonthInvoicesCount / 50</strong> GST invoices this month.
+            Upgrade to <strong>Pro (₹499/mo)</strong> for unlimited bills, items, and Cashier logins.
+        </div>
+        <a asp-page="/Business/Settings" class="btn btn-primary btn-sm px-3">Upgrade Plan →</a>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert alert-info py-2 small">@Model.StatusMessage</div>
+}
+
 <!-- 4 Executive KPI Cards -->
 <div class="row g-3 mb-4">
     <div class="col-md-3 col-sm-6">
         <div class="card udyog-card p-3 h-100" style="border-left: 4px solid @ui.BrandColor;">
-            <div class="text-muted small fw-semibold">This Month's Revenue</div>
+            <div class="text-muted small fw-semibold">Net Sales Revenue</div>
             <div class="fs-3 fw-bold mt-1">₹@Model.ThisMonthRevenue.ToString("N0")</div>
             <div class="small text-muted mt-1">All-time: ₹@Model.TotalRevenue.ToString("N0") (@Model.TotalInvoicesCount bills)</div>
         </div>
     </div>
 
     <div class="col-md-3 col-sm-6">
-        <div class="card udyog-card p-3 h-100" style="border-left: 4px solid #10b981;">
-            <div class="text-muted small fw-semibold">Total GST Collected</div>
-            <div class="fs-3 fw-bold text-success mt-1">₹@Model.TotalGstCollected.ToString("N2")</div>
-            <div class="small text-muted mt-1">CGST: ₹@Model.TotalCgst.ToString("N0") | SGST: ₹@Model.TotalSgst.ToString("N0")</div>
+        <div class="card udyog-card p-3 h-100" style="border-left: 4px solid @(Model.NetProfit >= 0 ? "#10b981" : "#ef4444");">
+            <div class="text-muted small fw-semibold">Net Profit (P&amp;L)</div>
+            <div class="fs-3 fw-bold @(Model.NetProfit >= 0 ? "text-success" : "text-danger") mt-1">₹@Model.NetProfit.ToString("N0")</div>
+            <div class="small text-muted mt-1">Purchases: ₹@Model.TotalPurchases.ToString("N0") | Exp: ₹@Model.TotalExpenses.ToString("N0")</div>
         </div>
     </div>
 
@@ -46,20 +69,20 @@
         <div class="card udyog-card p-3 h-100" style="border-left: 4px solid #f59e0b;">
             <div class="text-muted small fw-semibold">Pending Khata Receivables</div>
             <div class="fs-3 fw-bold text-warning mt-1">₹@Model.PendingReceivables.ToString("N0")</div>
-            <div class="small text-muted mt-1">Unpaid customer balance due</div>
+            <div class="small text-muted mt-1">Net GST Liability: ₹@Model.TotalGstCollected.ToString("N0")</div>
         </div>
     </div>
 
     <div class="col-md-3 col-sm-6">
         <div class="card udyog-card p-3 h-100" style="border-left: 4px solid #ef4444;">
-            <div class="text-muted small fw-semibold">Low-Stock Alerts</div>
-            <div class="fs-3 fw-bold text-danger mt-1">@Model.LowStockItems.Count</div>
-            <div class="small text-muted mt-1">@ui.ItemLabel items need restocking</div>
+            <div class="text-muted small fw-semibold">Stock &amp; Expiry Alerts</div>
+            <div class="fs-3 fw-bold text-danger mt-1">@(Model.LowStockItems.Count + Model.ExpiringSoonItems.Count)</div>
+            <div class="small text-muted mt-1">@Model.LowStockItems.Count low stock • @Model.ExpiringSoonItems.Count expiring</div>
         </div>
     </div>
 </div>
 
-<!-- Charts Row: Daily Revenue Bar Chart + GST Tax Split Doughnut -->
+<!-- Charts Row -->
 <div class="row g-4 mb-4">
     <div class="col-lg-8">
         <div class="card udyog-card h-100">
@@ -96,19 +119,18 @@
     </div>
 </div>
 
-<!-- Bottom Row: Recent GST Invoices + Low Stock Reorder List -->
+<!-- Bottom Row: Recent Documents + Expenses & Inventory Alerts -->
 <div class="row g-4">
-    <div class="col-lg-8">
+    <div class="col-lg-7">
         <div class="card udyog-card h-100">
-            <div class="card-header bg-body fw-bold">Recent GST Invoices</div>
+            <div class="card-header bg-body fw-bold">Recent Invoices, Estimates &amp; Credit Notes</div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
                         <tr>
-                            <th>Invoice #</th>
+                            <th>Doc #</th>
                             <th>Date</th>
                             <th>@ui.PartyLabel</th>
-                            <th>GST</th>
                             <th>Total</th>
                             <th>Status</th>
                         </tr>
@@ -117,19 +139,28 @@
                         @foreach (var inv in Model.RecentInvoices)
                         {
                             <tr>
-                                <td class="fw-bold">@inv.InvoiceNumber</td>
+                                <td class="fw-bold">
+                                    <a asp-page="/Invoices/Create" asp-route-id="@inv.Id" class="text-decoration-none">@inv.InvoiceNumber</a>
+                                </td>
                                 <td class="small">@inv.InvoiceDate.ToLocalTime().ToString("dd MMM yyyy")</td>
                                 <td>@(inv.Party?.Name ?? "Walk-in")</td>
-                                <td class="small">₹@((inv.TotalCGST + inv.TotalSGST + inv.TotalIGST).ToString("N2"))</td>
                                 <td class="fw-semibold">₹@inv.GrandTotal.ToString("N2")</td>
                                 <td>
-                                    @if (inv.BalanceDue <= 0)
+                                    @if (inv.DocumentType == "Estimate")
                                     {
-                                        <span class="badge bg-success-subtle text-success border border-success-subtle">Paid</span>
+                                        <span class="badge bg-info-subtle text-info">Estimate</span>
+                                    }
+                                    else if (inv.DocumentType == "CreditNote")
+                                    {
+                                        <span class="badge bg-secondary-subtle text-secondary">Credit Note</span>
+                                    }
+                                    else if (inv.BalanceDue <= 0)
+                                    {
+                                        <span class="badge bg-success-subtle text-success">Paid</span>
                                     }
                                     else
                                     {
-                                        <span class="badge bg-warning-subtle text-warning border border-warning-subtle">Due ₹@inv.BalanceDue.ToString("N0")</span>
+                                        <span class="badge bg-warning-subtle text-warning">Due ₹@inv.BalanceDue.ToString("N0")</span>
                                     }
                                 </td>
                             </tr>
@@ -140,35 +171,120 @@
         </div>
     </div>
 
-    <div class="col-lg-4">
-        <div class="card udyog-card h-100">
+    <div class="col-lg-5">
+        <div class="card udyog-card mb-3">
             <div class="card-header bg-body fw-bold d-flex justify-content-between align-items-center">
-                <span>Low-Stock Reorder Alerts</span>
+                <span>Recent Business Expenses</span>
+                <button type="button" class="btn btn-outline-danger btn-sm py-0" data-bs-toggle="modal" data-bs-target="#addExpenseModal">+ Add</button>
+            </div>
+            <div class="card-body p-0">
+                @if (!Model.RecentExpenses.Any())
+                {
+                    <div class="text-center text-muted py-3 small">No expenses logged yet (Rent, Feed, Fuel, Salary).</div>
+                }
+                else
+                {
+                    <div class="list-group list-group-flush">
+                        @foreach (var exp in Model.RecentExpenses.Take(5))
+                        {
+                            <div class="list-group-item bg-transparent d-flex justify-content-between align-items-center py-2">
+                                <div>
+                                    <div class="fw-semibold small">@exp.Title <span class="badge bg-secondary-subtle text-secondary">@exp.Category</span></div>
+                                    <div class="text-muted" style="font-size:11px;">@exp.ExpenseDate.ToLocalTime().ToString("dd MMM") • @exp.PaymentMode</div>
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="fw-bold text-danger small">-₹@exp.Amount.ToString("N0")</span>
+                                    <form method="post" asp-page-handler="DeleteExpense" class="m-0">
+                                        <input type="hidden" name="id" value="@exp.Id" />
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm py-0 px-1" title="Delete">×</button>
+                                    </form>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="card udyog-card">
+            <div class="card-header bg-body fw-bold d-flex justify-content-between align-items-center">
+                <span>Low-Stock &amp; Expiry Alerts</span>
                 <a asp-page="/Business/Settings" class="small text-decoration-none">Manage →</a>
             </div>
             <div class="card-body">
-                @if (!Model.LowStockItems.Any())
+                @if (!Model.LowStockItems.Any() && !Model.ExpiringSoonItems.Any())
                 {
-                    <div class="text-center text-muted py-4 small">
-                        ✓ All @ui.ItemLabel inventory levels are healthy!
-                    </div>
+                    <div class="text-center text-muted py-2 small">✓ All inventory &amp; expiry dates are healthy!</div>
                 }
                 else
                 {
                     <div class="list-group list-group-flush">
                         @foreach (var item in Model.LowStockItems)
                         {
-                            <div class="list-group-item bg-transparent px-0 d-flex justify-content-between align-items-center">
-                                <div>
-                                    <div class="fw-semibold small">@item.Name</div>
-                                    <div class="text-muted" style="font-size:11px;">Alert threshold: @item.LowStockAlert @item.Unit</div>
-                                </div>
+                            <div class="list-group-item bg-transparent px-0 py-1 d-flex justify-content-between align-items-center">
+                                <span class="fw-semibold small">@item.Name</span>
                                 <span class="badge bg-danger">@item.StockQty @item.Unit left</span>
+                            </div>
+                        }
+                        @foreach (var item in Model.ExpiringSoonItems)
+                        {
+                            <div class="list-group-item bg-transparent px-0 py-1 d-flex justify-content-between align-items-center">
+                                <span class="fw-semibold small">@item.Name (Batch: @(item.BatchNumber ?? "-"))</span>
+                                <span class="badge bg-warning text-dark">Exp: @item.ExpiryDate?.ToString("dd MMM yy")</span>
                             </div>
                         }
                     </div>
                 }
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- Log Business Expense Modal -->
+<div class="modal fade" id="addExpenseModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content udyog-card">
+            <form method="post" asp-page-handler="AddExpense">
+                <div class="modal-header">
+                    <h6 class="modal-title fw-bold">💸 Log Business / Farm Expense</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Expense Category</label>
+                        <select asp-for="ExpenseCategory" class="form-select">
+                            <option value="Feed & Seed">Feed, Seed &amp; Pond/Farm Inputs</option>
+                            <option value="Fuel & Transport">Fuel, Diesel &amp; Transport</option>
+                            <option value="Electricity">Electricity &amp; Water</option>
+                            <option value="Salary">Staff &amp; Worker Salary</option>
+                            <option value="Rent">Shop / Farm Rent</option>
+                            <option value="Maintenance">Equipment Maintenance</option>
+                            <option value="General">General Office / Shop Expense</option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Description / Title *</label>
+                        <input asp-for="ExpenseTitle" class="form-control" placeholder="e.g., Generator Diesel / Staff Wages" required />
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Amount (₹) *</label>
+                            <input asp-for="ExpenseAmount" type="number" step="0.01" class="form-control" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Payment Mode</label>
+                            <select asp-for="ExpenseMode" class="form-select">
+                                <option value="Cash">Cash</option>
+                                <option value="UPI">UPI</option>
+                                <option value="Bank Transfer">Bank Transfer</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-danger btn-sm px-4">Save Expense</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
@@ -183,32 +299,17 @@
         type: 'bar',
         data: {
             labels: labels,
-            datasets: [{
-                label: 'Daily Revenue (₹)',
-                data: revenues,
-                backgroundColor: brandHex,
-                borderRadius: 6
-            }]
+            datasets: [{ label: 'Daily Revenue (₹)', data: revenues, backgroundColor: brandHex, borderRadius: 6 }]
         },
-        options: {
-            plugins: { legend: { display: false } },
-            scales: { y: { beginAtZero: true } }
-        }
+        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
     });
 
     new Chart(document.getElementById('gstDoughnutChart'), {
         type: 'doughnut',
         data: {
             labels: ['CGST', 'SGST', 'IGST'],
-            datasets: [{
-                data: [@Model.TotalCgst, @Model.TotalSgst, @Model.TotalIgst],
-                backgroundColor: ['#0f62fe', '#10b981', '#f59e0b'],
-                borderWidth: 0
-            }]
+            datasets: [{ data: [@Model.TotalCgst, @Model.TotalSgst, @Model.TotalIgst], backgroundColor: ['#0f62fe', '#10b981', '#f59e0b'], borderWidth: 0 }]
         },
-        options: {
-            cutout: '68%',
-            plugins: { legend: { position: 'bottom' } }
-        }
+        options: { cutout: '68%', plugins: { legend: { position: 'bottom' } } }
     });
 </script>

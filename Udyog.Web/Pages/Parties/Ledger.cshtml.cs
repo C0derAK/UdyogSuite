@@ -32,12 +32,17 @@ public class LedgerModel : PageModel
     [BindProperty] public string PaymentMode { get; set; } = "UPI";
     [BindProperty] public string? ReferenceNote { get; set; }
 
-    // Edit Party Inputs
+    // Edit Party Inputs (Core + Optional Rich Details)
     [BindProperty] public int EditPartyId { get; set; }
     [BindProperty] public string EditPartyName { get; set; } = string.Empty;
     [BindProperty] public string? EditPartyPhone { get; set; }
+    [BindProperty] public string? EditPartyEmail { get; set; }
     [BindProperty] public string? EditPartyGstin { get; set; }
     [BindProperty] public string EditPartyState { get; set; } = "29";
+    [BindProperty] public string? EditPartyCity { get; set; }
+    [BindProperty] public string? EditPartyAddress { get; set; }
+    [BindProperty] public string? EditPartyBankOrUpi { get; set; }
+    [BindProperty] public decimal EditPartyCreditLimit { get; set; }
 
     [TempData] public string? StatusMessage { get; set; }
 
@@ -88,8 +93,13 @@ public class LedgerModel : PageModel
         {
             party.Name = EditPartyName.Trim();
             party.Phone = EditPartyPhone?.Trim() ?? string.Empty;
+            party.Email = string.IsNullOrWhiteSpace(EditPartyEmail) ? null : EditPartyEmail.Trim();
             party.GSTIN = string.IsNullOrWhiteSpace(EditPartyGstin) ? null : EditPartyGstin.Trim().ToUpperInvariant();
             party.StateCode = string.IsNullOrWhiteSpace(EditPartyState) ? "29" : EditPartyState.Trim();
+            party.CityTownVillage = string.IsNullOrWhiteSpace(EditPartyCity) ? null : EditPartyCity.Trim();
+            party.Address = string.IsNullOrWhiteSpace(EditPartyAddress) ? null : EditPartyAddress.Trim();
+            party.BankDetailsOrUpi = string.IsNullOrWhiteSpace(EditPartyBankOrUpi) ? null : EditPartyBankOrUpi.Trim();
+            party.CreditLimit = EditPartyCreditLimit;
             await _db.SaveChangesAsync();
             StatusMessage = $"Updated details for '{party.Name}'.";
         }

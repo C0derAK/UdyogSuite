@@ -18,6 +18,10 @@ dependencies:
   fl_chart: ^1.3.2
   uuid: ^4.7.0
   mobile_scanner: ^7.5.1
+  url_launcher: ^6.3.3
+  printing: ^6.0.0
+  pdf: ^3.14.0
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:

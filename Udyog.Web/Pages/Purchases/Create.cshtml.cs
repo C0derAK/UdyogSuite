@@ -33,11 +33,17 @@ public class CreateModel : PageModel
     [BindProperty] public decimal AmountPaid { get; set; }
     [BindProperty] public string ItemsJson { get; set; } = "[]";
 
-    // Quick-Add Supplier Form
+    // Quick-Add Supplier Form (Core + Optional Rich B2B Details)
     [BindProperty] public string NewSupplierName { get; set; } = string.Empty;
     [BindProperty] public string? NewSupplierPhone { get; set; }
+    [BindProperty] public string? NewSupplierEmail { get; set; }
     [BindProperty] public string? NewSupplierGstin { get; set; }
     [BindProperty] public string NewSupplierState { get; set; } = "29";
+    [BindProperty] public string? NewSupplierCity { get; set; }
+    [BindProperty] public string? NewSupplierAddress { get; set; }
+    [BindProperty] public string? NewSupplierBankOrUpi { get; set; }
+    [BindProperty] public decimal NewSupplierOpeningBalance { get; set; }
+    [BindProperty] public decimal NewSupplierCreditLimit { get; set; }
 
     [TempData] public string? StatusMessage { get; set; }
 
@@ -76,8 +82,15 @@ public class CreateModel : PageModel
             BusinessId = bizId,
             Name = NewSupplierName.Trim(),
             Phone = NewSupplierPhone?.Trim() ?? string.Empty,
+            Email = string.IsNullOrWhiteSpace(NewSupplierEmail) ? null : NewSupplierEmail.Trim(),
             GSTIN = string.IsNullOrWhiteSpace(NewSupplierGstin) ? null : NewSupplierGstin.Trim().ToUpperInvariant(),
             StateCode = string.IsNullOrWhiteSpace(NewSupplierState) ? "29" : NewSupplierState.Trim(),
+            CityTownVillage = string.IsNullOrWhiteSpace(NewSupplierCity) ? null : NewSupplierCity.Trim(),
+            Address = string.IsNullOrWhiteSpace(NewSupplierAddress) ? null : NewSupplierAddress.Trim(),
+            BankDetailsOrUpi = string.IsNullOrWhiteSpace(NewSupplierBankOrUpi) ? null : NewSupplierBankOrUpi.Trim(),
+            OpeningBalance = NewSupplierOpeningBalance,
+            CurrentBalance = NewSupplierOpeningBalance,
+            CreditLimit = NewSupplierCreditLimit,
             PartyType = "Supplier"
         });
         await _db.SaveChangesAsync();

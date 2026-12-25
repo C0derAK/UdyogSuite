@@ -10,6 +10,12 @@ public class Business
     public string GSTIN { get; set; } = "29ABCDE1234F1Z5";
     [Required] public string StateCode { get; set; } = "29";
     public string Address { get; set; } = string.Empty;
+    public string Phone { get; set; } = string.Empty;
+    public string CityTownVillage { get; set; } = string.Empty;
+    public string Country { get; set; } = "India";
+    public string CoOwners { get; set; } = string.Empty;
+    public string CustomIndustryName { get; set; } = string.Empty;
+
     public string UpiId { get; set; } = "store@upi";
     public string InvoicePrefix { get; set; } = "INV-";
     public int NextInvoiceNumber { get; set; } = 1;
@@ -17,10 +23,19 @@ public class Business
     public bool IsSuspended { get; set; } = false;
 
     // Per-Business UI & Industry Customization
-    public string IndustryPreset { get; set; } = "Retail";     // Retail | Wholesale | Electronics | Pharma
-    public string BrandColor { get; set; } = "#0f62fe";        // Hex primary accent
-    public string SidebarStyle { get; set; } = "slate";        // slate | navy | emerald | royal
-    public string DefaultColorMode { get; set; } = "light";    // light | dark
+    public string IndustryPreset { get; set; } = "Retail";
+    public string BrandColor { get; set; } = "#0f62fe";
+    public string SidebarStyle { get; set; } = "slate";
+    public string DefaultColorMode { get; set; } = "light";
+
+    // Owner-Controlled Invoice Header, Thermal Roll & Footer Settings
+    public bool ShowGstinOnBill { get; set; } = true;
+    public bool ShowPhoneOnBill { get; set; } = true;
+    public bool ShowAddressOnBill { get; set; } = true;
+    public bool ShowOwnersOnBill { get; set; } = false;
+    public bool ShowUpiQrOnBill { get; set; } = true;
+    public int ThermalWidthMm { get; set; } = 80;
+    public string InvoiceFooterNote { get; set; } = "Thank you for your business! Goods once sold will not be taken back.";
 }
 
 public class AppUser
@@ -43,9 +58,15 @@ public class Party
     public int BusinessId { get; set; }
     [Required] public string Name { get; set; } = string.Empty;
     public string Phone { get; set; } = string.Empty;
+    public string? Email { get; set; }
     public string? GSTIN { get; set; }
     [Required] public string StateCode { get; set; } = "29";
+    public string? Address { get; set; }
+    public string? CityTownVillage { get; set; }
+    public string? BankDetailsOrUpi { get; set; }
     public string PartyType { get; set; } = "Customer";        // Customer | Supplier
+    [Column(TypeName = "decimal(18,2)")] public decimal OpeningBalance { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal CreditLimit { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal CurrentBalance { get; set; }
 }
 
@@ -57,6 +78,8 @@ public class Item
     public string? SkuBarcode { get; set; }
     public string HsnSac { get; set; } = "8471";
     public string Unit { get; set; } = "PCS";
+    public string? BatchNumber { get; set; }
+    public DateTime? ExpiryDate { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal SalePrice { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal PurchasePrice { get; set; }
     [Column(TypeName = "decimal(5,2)")] public decimal TaxRate { get; set; } = 18m;
@@ -68,15 +91,22 @@ public class Item
 public class Invoice
 {
     public int Id { get; set; }
-    public Guid ClientUuid { get; set; } = Guid.NewGuid();     // Idempotency key for offline mobile sync
+    public Guid ClientUuid { get; set; } = Guid.NewGuid();
     public int BusinessId { get; set; }
     public int PartyId { get; set; }
     public Party? Party { get; set; }
+    public string DocumentType { get; set; } = "TaxInvoice";   // TaxInvoice | Estimate | CreditNote
     public string InvoiceNumber { get; set; } = string.Empty;
     public DateTime InvoiceDate { get; set; } = DateTime.UtcNow;
     public string PlaceOfSupplyStateCode { get; set; } = "29";
 
+    // Optional B2B Transport & E-Way Bill Details
+    public string? VehicleNumber { get; set; }
+    public string? TransporterName { get; set; }
+    public string? EWayBillNumber { get; set; }
+
     [Column(TypeName = "decimal(18,2)")] public decimal SubTotal { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal ShippingCharges { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal TotalCGST { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal TotalSGST { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal TotalIGST { get; set; }
@@ -95,6 +125,7 @@ public class InvoiceItem
     public string ItemName { get; set; } = string.Empty;
     [Column(TypeName = "decimal(18,2)")] public decimal Qty { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal Rate { get; set; }
+    [Column(TypeName = "decimal(5,2)")] public decimal DiscountPercent { get; set; }
     [Column(TypeName = "decimal(5,2)")] public decimal TaxRate { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal TaxableValue { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal CGST { get; set; }
@@ -149,9 +180,21 @@ public class KhataPayment
     public Party? Party { get; set; }
 
     [Column(TypeName = "decimal(18,2)")] public decimal Amount { get; set; }
-    public string PaymentMode { get; set; } = "UPI";           // Cash | UPI | Bank Transfer
+    public string PaymentMode { get; set; } = "UPI";
     public string? ReferenceNote { get; set; }
     public DateTime PaidAt { get; set; } = DateTime.UtcNow;
+}
+
+public class BusinessExpense
+{
+    public int Id { get; set; }
+    public int BusinessId { get; set; }
+    [Required] public string Category { get; set; } = "General";    // Rent | Electricity | Feed & Seed | Fuel & Transport | Salary | Maintenance | General
+    [Required] public string Title { get; set; } = string.Empty;
+    [Column(TypeName = "decimal(18,2)")] public decimal Amount { get; set; }
+    public string PaymentMode { get; set; } = "Cash";
+    public string? Notes { get; set; }
+    public DateTime ExpenseDate { get; set; } = DateTime.UtcNow;
 }
 
 public class AiModelMetadata
@@ -160,9 +203,9 @@ public class AiModelMetadata
     public int BusinessId { get; set; }
     public string DisplayName { get; set; } = string.Empty;
     public string FileName { get; set; } = string.Empty;
-    public string EngineType { get; set; } = "MLNET";          // MLNET (.zip) | ONNX (.onnx)
-    public string SourceType { get; set; } = "BillingDB";      // BillingDB | UploadedCSV | UploadedModel
-    public byte[] ModelBytes { get; set; } = Array.Empty<byte>(); // Persisted directly in SQL / PostgreSQL
+    public string EngineType { get; set; } = "MLNET";
+    public string SourceType { get; set; } = "BillingDB";
+    public byte[] ModelBytes { get; set; } = Array.Empty<byte>();
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public bool IsActive { get; set; }
 }
@@ -172,7 +215,7 @@ public class PasswordResetRequest
     public int Id { get; set; }
     [Required] public string Email { get; set; } = string.Empty;
     public string Reason { get; set; } = "Forgot password";
-    public string Status { get; set; } = "Pending";            // Pending | Completed
+    public string Status { get; set; } = "Pending";
     public DateTime RequestedAt { get; set; } = DateTime.UtcNow;
 }
 
@@ -182,4 +225,20 @@ public class PlatformSetting
     public string WelcomeTitle { get; set; } = "Welcome to Udyog Workspace";
     public string WelcomeSubtitle { get; set; } = "Your billing and AI workspace is ready.";
     public string LogoutMessage { get; set; } = "Namaste! You have signed out safely.";
+    public string PlatformUpiId { get; set; } = "udyog-saas@upi";
+    public decimal ProMonthlyPrice { get; set; } = 499m;
+    public decimal EnterpriseMonthlyPrice { get; set; } = 1499m;
 }
+
+public class PlanUpgradeRequest
+{
+    public int Id { get; set; }
+    public int BusinessId { get; set; }
+    public Business? Business { get; set; }
+    [Required] public string RequestedPlan { get; set; } = "Pro";     // Pro | Enterprise
+    public decimal AmountPaid { get; set; }
+    [Required] public string UtrReference { get; set; } = string.Empty;
+    public string Status { get; set; } = "Pending";                     // Pending | Approved | Rejected
+    public DateTime RequestedAt { get; set; } = DateTime.UtcNow;
+}
+

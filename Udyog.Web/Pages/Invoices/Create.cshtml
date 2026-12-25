@@ -2,65 +2,106 @@
 @model Udyog.Pages.Invoices.CreateModel
 @inject Udyog.Services.BusinessThemeService ThemeService
 @{
-    ViewData["Title"] = "Create GST Invoice";
+    ViewData["Title"] = "GST Billing & POS";
     var ui = await ThemeService.GetCurrentUiAsync();
+    int rollMm = Model.CurrentBusiness.ThermalWidthMm == 58 ? 58 : 80;
+    int printableMm = rollMm == 58 ? 52 : 74;
 }
 
 <style>
     @@media print {
         body * { visibility: hidden; }
         #printableReceipt, #printableReceipt * { visibility: visible; }
-        #printableReceipt { position: absolute; left: 0; top: 0; width: 100%; border: none !important; }
-        body.thermal-mode #printableReceipt { width: 80mm; font-size: 11px; }
+        #printableReceipt {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            border: none !important;
+            box-shadow: none !important;
+        }
         .no-print { display: none !important; }
+
+        /* Dynamic 80mm / 58mm Thermal Receipt Layout */
+        body.thermal-mode @@page { size: @(rollMm)mm auto; margin: 2mm; }
+        body.thermal-mode #printableReceipt {
+            width: @(printableMm)mm !important;
+            max-width: @(printableMm)mm !important;
+            padding: 3px !important;
+            font-size: @(rollMm == 58 ? "8.5px" : "9.5px") !important;
+        }
+        body.thermal-mode #printableReceipt .receipt-header {
+            flex-direction: column !important;
+            text-align: center !important;
+        }
+        body.thermal-mode #printableReceipt .receipt-header .text-end {
+            text-align: center !important;
+            margin-top: 4px;
+        }
+        body.thermal-mode #printableReceipt h4 {
+            font-size: @(rollMm == 58 ? "12px" : "14px") !important;
+        }
+        body.thermal-mode #printableReceipt table {
+            font-size: @(rollMm == 58 ? "7.5px" : "8.5px") !important;
+            table-layout: fixed !important;
+            width: 100% !important;
+        }
+        body.thermal-mode #printableReceipt th {
+            white-space: normal !important;
+            font-size: @(rollMm == 58 ? "6.8px" : "7.5px") !important;
+            line-height: 1.15 !important;
+            padding: 2px 1px !important;
+            overflow-wrap: break-word !important;
+        }
+        body.thermal-mode #printableReceipt td {
+            padding: 2px 1px !important;
+            word-break: break-word !important;
+        }
+        body.thermal-mode #printableReceipt .receipt-footer-col {
+            width: 100% !important;
+            flex: 0 0 100% !important;
+            max-width: 100% !important;
+            text-align: center !important;
+            margin-top: 6px;
+        }
     }
 </style>
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">
-    <h4 class="fw-bold mb-0">GST Billing &amp; POS Counter</h4>
+    <h4 class="fw-bold mb-0">GST Billing, Quotations &amp; Sales Returns</h4>
     @if (Model.SavedInvoice != null)
-                {
-                    var rawPhone = new string(
-                (Model.SavedInvoice.Party?.Phone ?? "")
-                .Where(char.IsDigit)
-                .ToArray()
-            );
-
-            if (rawPhone.Length == 10)
-            {
-                rawPhone = "91" + rawPhone;
-            }
-
-            var waText = Uri.EscapeDataString(
-                $"Namaste *{Model.SavedInvoice.Party?.Name ?? "Customer"}*,\n\n" +
-                $"Invoice *{Model.SavedInvoice.InvoiceNumber}* from *{Model.CurrentBusiness.Name}*\n" +
-                $"Grand Total: *₹{Model.SavedInvoice.GrandTotal:N2}*\n" +
-                $"Balance Due: *₹{Model.SavedInvoice.BalanceDue:N2}*\n" +
-                $"Pay via UPI: *{Model.CurrentBusiness.UpiId}*\n\nThank you!"
-            );
-
-            var waHref = string.IsNullOrEmpty(rawPhone)
-                ? $"https://wa.me/?text={waText}"
-                : $"https://wa.me/{rawPhone}?text={waText}";
-
+    {
         <div class="d-flex flex-wrap gap-2">
-            <a href="@waHref" target="_blank" rel="noopener" class="btn btn-success">
-                💬 Share on WhatsApp
-            </a>
+            <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#whatsAppShareModal">
+                💬 Edit &amp; Share on WhatsApp
+            </button>
             <div class="btn-group">
-                <button type="button" class="btn btn-udyog-primary" onclick="printReceipt('a4')">Print A4 Invoice</button>
-                <button type="button" class="btn btn-dark" onclick="printReceipt('thermal')">Print 80mm Thermal</button>
+                <button type="button" class="btn btn-udyog-primary" onclick="printReceipt('a4')">Print A4 / Save PDF</button>
+                <button type="button" class="btn btn-dark" onclick="printReceipt('thermal')">Print @(rollMm)mm Thermal</button>
             </div>
             <a asp-page="/Invoices/Create" class="btn btn-outline-secondary">+ New Bill</a>
         </div>
     }
 </div>
 
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert alert-success py-2 small no-print">@Model.StatusMessage</div>
+}
+
 @if (Model.SavedInvoice == null)
 {
     <form method="post" class="card udyog-card p-4 no-print">
         <div class="row g-3 mb-3">
-            <div class="col-md-5">
+            <div class="col-md-3">
+                <label class="form-label fw-semibold small">Document Type</label>
+                <select asp-for="DocumentType" id="docTypeSelect" class="form-select fw-semibold border-primary" onchange="toggleDocMode()">
+                    <option value="TaxInvoice">🧾 Tax Invoice (Deducts Stock)</option>
+                    <option value="Estimate">📋 Quotation / Estimate (No Stock)</option>
+                    <option value="CreditNote">↩️ Credit Note / Sales Return</option>
+                </select>
+            </div>
+            <div class="col-md-4">
                 <label class="form-label fw-semibold small">Select @ui.PartyLabel</label>
                 <select asp-for="SelectedPartyId" id="partySelect" class="form-select" onchange="recalcAll()">
                     @foreach (var p in Model.Parties)
@@ -69,15 +110,41 @@
                     }
                 </select>
             </div>
-            <div class="col-md-4">
-                <label class="form-label fw-semibold small">Scan Barcode / SKU (USB Scanner)</label>
-                <input type="text" id="posBarcodeInput" class="form-control border-primary"
-                       placeholder="Scan barcode & press Enter..." autofocus
+            <div class="col-md-3">
+                <label class="form-label fw-semibold small">Scan Barcode / SKU</label>
+                <input type="text" id="posBarcodeInput" class="form-control"
+                       placeholder="Scan & press Enter..." autofocus
                        onkeydown="if(event.key==='Enter'){ event.preventDefault(); scanPosBarcode(this); }" />
             </div>
-            <div class="col-md-3">
-                <label class="form-label fw-semibold small">Amount Paid Now (₹)</label>
+            <div class="col-md-2" id="amountPaidWrap">
+                <label class="form-label fw-semibold small">Amount Paid (₹)</label>
                 <input asp-for="AmountPaid" type="number" step="0.01" class="form-control" value="0" />
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#transportCollapse">
+                🚚 + E-Way Bill, Vehicle No &amp; Shipping Charges (Optional)
+            </button>
+            <div class="collapse mt-2" id="transportCollapse">
+                <div class="row g-2 bg-body-tertiary p-3 rounded-3 border">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Vehicle Number</label>
+                        <input asp-for="VehicleNumber" class="form-control form-control-sm text-uppercase" placeholder="KA01AB1234" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Transporter Name</label>
+                        <input asp-for="TransporterName" class="form-control form-control-sm" placeholder="VRL / Local Transport" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold mb-1">E-Way Bill No</label>
+                        <input asp-for="EWayBillNumber" class="form-control form-control-sm" placeholder="12-digit EWB No" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Freight / Shipping (₹)</label>
+                        <input asp-for="ShippingCharges" id="shippingInput" type="number" step="0.01" value="0" class="form-control form-control-sm" oninput="recalcAll()" />
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -86,13 +153,15 @@
                 <thead class="table-light">
                     <tr>
                         <th>@ui.ItemLabel</th>
-                        <th style="width:110px">Qty</th>
-                        <th style="width:140px">Rate (₹)</th>
-                        <th style="width:110px">GST %</th>
-                        <th style="width:150px">Total (₹)</th>
+                        <th style="width:95px">Qty</th>
+                        <th style="width:125px">Rate (₹)</th>
+                        <th style="width:95px">Disc %</th>
+                        <th style="width:95px">GST %</th>
+                        <th style="width:135px">Total (₹)</th>
+                        <th style="width:45px"></th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody id="itemsTbody">
                     @for (int i = 0; i < 4; i++)
                     {
                         <tr>
@@ -101,63 +170,167 @@
                                     <option value="0">-- Choose @ui.ItemLabel --</option>
                                     @foreach (var item in Model.Items)
                                     {
+                                        var barcodeVal = string.IsNullOrWhiteSpace(item.SkuBarcode) ? $"UDY{item.Id:D5}" : item.SkuBarcode;
                                         <option value="@item.Id"
-                                                data-barcode="@(item.SkuBarcode ?? "")"
+                                                data-barcode="@barcodeVal"
                                                 data-price="@item.SalePrice"
                                                 data-tax="@item.TaxRate">
-                                            @item.Name (Stock: @item.StockQty @item.Unit)
+                                            @item.Name (Stock: @item.StockQty @item.Unit)@(string.IsNullOrEmpty(item.BatchNumber) ? "" : $" [Batch: {item.BatchNumber}]")
                                         </option>
                                     }
                                 </select>
                             </td>
                             <td><input name="Lines[@i].Qty" type="number" step="0.01" value="1" class="form-control qty-input" oninput="recalcAll()" /></td>
                             <td><input name="Lines[@i].Rate" type="number" step="0.01" value="0" class="form-control rate-input" oninput="recalcAll()" /></td>
+                            <td><input name="Lines[@i].DiscountPercent" type="number" step="0.01" value="0" min="0" max="100" class="form-control disc-input" oninput="recalcAll()" /></td>
                             <td><input name="Lines[@i].TaxRate" type="number" step="0.01" value="18" class="form-control tax-input" oninput="recalcAll()" /></td>
                             <td class="fw-bold row-total">₹ 0.00</td>
+                            <td class="text-center">
+                                <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" onclick="removeItemRow(this)">×</button>
+                            </td>
                         </tr>
                     }
                 </tbody>
             </table>
         </div>
 
-        <div class="d-flex flex-wrap justify-content-between align-items-center mt-3 gap-2">
+        <div class="mb-3">
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="addItemRow()">+ Add Item Row</button>
+        </div>
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center mt-2 gap-2 border-top pt-3">
             <div id="taxSummary" class="text-muted small">CGST: ₹0.00 | SGST: ₹0.00 | IGST: ₹0.00</div>
             <div>
                 <span class="fs-5 fw-bold me-3">Grand Total: <span id="grandTotal">₹ 0.00</span></span>
-                <button type="submit" class="btn btn-udyog-primary px-4">Save &amp; Generate UPI Bill</button>
+                <button type="submit" id="submitBillBtn" class="btn btn-udyog-primary px-4">Save &amp; Generate UPI Bill</button>
             </div>
         </div>
     </form>
+
+    @if (Model.OpenEstimates.Any())
+    {
+        <div class="card udyog-card mt-4 no-print">
+            <div class="card-header bg-body fw-bold">📋 Recent Quotations / Estimates (1-Click Convert to GST Invoice)</div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Estimate #</th>
+                            <th>Date</th>
+                            <th>@ui.PartyLabel</th>
+                            <th class="text-end">Amount</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var est in Model.OpenEstimates)
+                        {
+                            <tr>
+                                <td class="fw-bold">@est.InvoiceNumber</td>
+                                <td class="small">@est.InvoiceDate.ToLocalTime().ToString("dd MMM yyyy")</td>
+                                <td>@est.Party?.Name</td>
+                                <td class="text-end fw-semibold">₹@est.GrandTotal.ToString("N2")</td>
+                                <td class="text-end">
+                                    <a asp-page="/Invoices/Create" asp-route-id="@est.Id" class="btn btn-outline-secondary btn-sm">View / Print</a>
+                                    <form method="post" asp-page-handler="ConvertEstimate" class="d-inline">
+                                        <input type="hidden" name="estimateId" value="@est.Id" />
+                                        <button type="submit" class="btn btn-success btn-sm">Convert to Invoice →</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
 }
 else
 {
+    var rawPhone = new string((Model.SavedInvoice.Party?.Phone ?? "").Where(char.IsDigit).ToArray());
+    if (rawPhone.Length == 10) { rawPhone = "91" + rawPhone; }
+    var invoiceLink = $"{Request.Scheme}://{Request.Host}/Invoices/Create?id={Model.SavedInvoice.Id}";
+    string docBadge = Model.SavedInvoice.DocumentType switch
+    {
+        "Estimate" => "QUOTATION / ESTIMATE",
+        "CreditNote" => "CREDIT NOTE (SALES RETURN)",
+        _ => "TAX INVOICE"
+    };
+
     <div id="printableReceipt" class="card udyog-card p-4 bg-white text-dark">
-        <div class="d-flex justify-content-between border-bottom pb-3">
+        <div class="d-flex justify-content-between border-bottom pb-3 gap-3 receipt-header">
             <div>
-                <h4 class="fw-bold mb-0">@Model.CurrentBusiness.Name</h4>
-                <div class="small">GSTIN: @Model.CurrentBusiness.GSTIN | State: @Model.CurrentBusiness.StateCode</div>
-                <div class="small">@Model.CurrentBusiness.Address</div>
+                <div class="d-flex align-items-center justify-content-center justify-content-sm-start gap-2 mb-1">
+                    <img src="~/images/udyog-logo.png" alt="Logo" width="30" height="30" class="rounded-1 object-fit-contain" />
+                    <h4 class="fw-bold mb-0">@Model.CurrentBusiness.Name</h4>
+                </div>
+                <div class="small">
+                    @if (Model.CurrentBusiness.ShowGstinOnBill && !string.IsNullOrWhiteSpace(Model.CurrentBusiness.GSTIN))
+                    {
+                        <span>GSTIN: <strong>@Model.CurrentBusiness.GSTIN</strong> | </span>
+                    }
+                    <span>State: @Model.CurrentBusiness.StateCode</span>
+                    @if (Model.CurrentBusiness.ShowPhoneOnBill && !string.IsNullOrWhiteSpace(Model.CurrentBusiness.Phone))
+                    {
+                        <span> | Mob: @Model.CurrentBusiness.Phone</span>
+                    }
+                </div>
+                @if (Model.CurrentBusiness.ShowAddressOnBill && (!string.IsNullOrWhiteSpace(Model.CurrentBusiness.Address) || !string.IsNullOrWhiteSpace(Model.CurrentBusiness.CityTownVillage)))
+                {
+                    <div class="small">
+                        @Model.CurrentBusiness.Address@(!string.IsNullOrWhiteSpace(Model.CurrentBusiness.CityTownVillage) ? $", {Model.CurrentBusiness.CityTownVillage}" : "")@(!string.IsNullOrWhiteSpace(Model.CurrentBusiness.Country) ? $" ({Model.CurrentBusiness.Country})" : "")
+                    </div>
+                }
+                @if (Model.CurrentBusiness.ShowOwnersOnBill && !string.IsNullOrWhiteSpace(Model.CurrentBusiness.CoOwners))
+                {
+                    <div class="small text-muted">Proprietors / Directors: @Model.CurrentBusiness.CoOwners</div>
+                }
             </div>
-            <div class="text-end">
-                <span class="badge bg-dark">TAX INVOICE</span>
+            <div class="text-end flex-shrink-0">
+                <span class="badge bg-dark">@docBadge</span>
                 <div class="fw-bold mt-1">@Model.SavedInvoice.InvoiceNumber</div>
                 <div class="small">Date: @Model.SavedInvoice.InvoiceDate.ToLocalTime().ToString("dd MMM yyyy")</div>
             </div>
         </div>
 
-        <div class="my-3 small">
-            <strong>Billed To:</strong> @Model.SavedInvoice.Party?.Name (@Model.SavedInvoice.Party?.Phone)<br />
-            <strong>Place of Supply:</strong> State Code @Model.SavedInvoice.PlaceOfSupplyStateCode
+        <div class="row my-2 small">
+            <div class="col-sm-7">
+                <strong>Billed To:</strong> @Model.SavedInvoice.Party?.Name @(!string.IsNullOrWhiteSpace(Model.SavedInvoice.Party?.Phone) ? $"({Model.SavedInvoice.Party.Phone})" : "")<br />
+                @if (!string.IsNullOrWhiteSpace(Model.SavedInvoice.Party?.Address))
+                {
+                    <span>@Model.SavedInvoice.Party.Address @Model.SavedInvoice.Party.CityTownVillage<br /></span>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.SavedInvoice.Party?.GSTIN))
+                {
+                    <span><strong>Party GSTIN:</strong> @Model.SavedInvoice.Party.GSTIN | </span>
+                }
+                <strong>Place of Supply:</strong> State @Model.SavedInvoice.PlaceOfSupplyStateCode
+            </div>
+            <div class="col-sm-5 text-sm-end">
+                @if (!string.IsNullOrWhiteSpace(Model.SavedInvoice.VehicleNumber))
+                {
+                    <div><strong>Vehicle No:</strong> @Model.SavedInvoice.VehicleNumber</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.SavedInvoice.TransporterName))
+                {
+                    <div><strong>Transporter:</strong> @Model.SavedInvoice.TransporterName</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.SavedInvoice.EWayBillNumber))
+                {
+                    <div><strong>E-Way Bill:</strong> @Model.SavedInvoice.EWayBillNumber</div>
+                }
+            </div>
         </div>
 
         <table class="table table-sm table-bordered">
             <thead>
                 <tr>
-                    <th>@ui.ItemLabel</th>
-                    <th>Qty</th>
-                    <th>Taxable</th>
-                    <th>GST</th>
-                    <th class="text-end">Amount</th>
+                    <th style="width:32%">Item</th>
+                    <th style="width:10%">Qty</th>
+                    <th style="width:11%">Disc</th>
+                    <th style="width:17%">Taxable</th>
+                    <th style="width:10%">GST</th>
+                    <th style="width:20%" class="text-end">Amount</th>
                 </tr>
             </thead>
             <tbody>
@@ -166,6 +339,7 @@ else
                     <tr>
                         <td>@line.ItemName</td>
                         <td>@line.Qty</td>
+                        <td>@(line.DiscountPercent > 0 ? $"{line.DiscountPercent:0.#}%" : "-")</td>
                         <td>₹@line.TaxableValue.ToString("N2")</td>
                         <td>@line.TaxRate%</td>
                         <td class="text-end">₹@line.LineTotal.ToString("N2")</td>
@@ -174,14 +348,21 @@ else
             </tbody>
         </table>
 
-        <div class="row mt-3 align-items-center">
-            <div class="col-6 text-center">
-                <img src="data:image/png;base64,@Model.UpiQrBase64" alt="UPI QR" style="width:130px;height:130px;" />
-                <div class="small fw-bold mt-1">Scan to Pay via UPI</div>
-                <div class="text-muted" style="font-size:11px;">@Model.CurrentBusiness.UpiId</div>
+        <div class="row mt-2 align-items-center">
+            <div class="col-6 text-center receipt-footer-col">
+                @if (Model.SavedInvoice.DocumentType == "TaxInvoice" && Model.CurrentBusiness.ShowUpiQrOnBill && !string.IsNullOrEmpty(Model.UpiQrBase64))
+                {
+                    <img id="upiQrImg" src="data:image/png;base64,@Model.UpiQrBase64" alt="UPI QR" style="width:115px;height:115px;" />
+                    <div class="small fw-bold mt-1">Scan to Pay via UPI</div>
+                    <div class="text-muted" style="font-size:11px;">@Model.CurrentBusiness.UpiId</div>
+                }
             </div>
-            <div class="col-6 text-end small">
+            <div class="col-6 text-end small receipt-footer-col">
                 <div>SubTotal: <strong>₹@Model.SavedInvoice.SubTotal.ToString("N2")</strong></div>
+                @if (Model.SavedInvoice.ShippingCharges > 0)
+                {
+                    <div>Shipping / Freight: <strong>₹@Model.SavedInvoice.ShippingCharges.ToString("N2")</strong></div>
+                }
                 @if (Model.SavedInvoice.TotalIGST > 0)
                 {
                     <div>IGST: <strong>₹@Model.SavedInvoice.TotalIGST.ToString("N2")</strong></div>
@@ -192,7 +373,79 @@ else
                     <div>SGST: <strong>₹@Model.SavedInvoice.TotalSGST.ToString("N2")</strong></div>
                 }
                 <div class="fs-5 fw-bold border-top pt-1 mt-1">Grand Total: ₹@Model.SavedInvoice.GrandTotal.ToString("N2")</div>
-                <div class="text-danger">Balance Due: ₹@Model.SavedInvoice.BalanceDue.ToString("N2")</div>
+                @if (Model.SavedInvoice.DocumentType != "Estimate")
+                {
+                    <div class="text-success">Amount Paid: ₹@Model.SavedInvoice.AmountPaid.ToString("N2")</div>
+                    <div class="text-danger fw-semibold">Balance Due: ₹@Model.SavedInvoice.BalanceDue.ToString("N2")</div>
+                }
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.CurrentBusiness.InvoiceFooterNote))
+        {
+            <div class="border-top mt-3 pt-2 text-center text-muted" style="font-size:11px;">
+                @Model.CurrentBusiness.InvoiceFooterNote
+            </div>
+        }
+    </div>
+
+    <!-- EDITABLE WHATSAPP SHARE & BILL ATTACHMENT MODAL -->
+    <div class="modal fade no-print" id="whatsAppShareModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">💬 Edit &amp; Share @docBadge on WhatsApp</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Recipient WhatsApp Number (with 91, e.g., 919876543210)</label>
+                        <input type="tel" id="waRecipientPhone" class="form-control" value="@rawPhone" placeholder="919876543210" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Customize Message Before Sending</label>
+                        <textarea id="waCustomMessage" class="form-control" rows="9">Namaste *@(Model.SavedInvoice.Party?.Name ?? "Customer")*,
+
+*@docBadge: @Model.SavedInvoice.InvoiceNumber*
+From: *@Model.CurrentBusiness.Name*
+Date: @Model.SavedInvoice.InvoiceDate.ToLocalTime().ToString("dd MMM yyyy")
+
+*Items:*
+@foreach (var line in Model.SavedInvoice.Items)
+{
+@($"• {line.ItemName} x {line.Qty} = ₹{line.LineTotal:N2}\n")
+}
+*Grand Total: ₹@Model.SavedInvoice.GrandTotal.ToString("N2")*
+@if (Model.SavedInvoice.DocumentType != "Estimate")
+{
+@($"Amount Paid: ₹{Model.SavedInvoice.AmountPaid:N2}\n*Balance Due: ₹{Model.SavedInvoice.BalanceDue:N2}*\n")
+}
+@if (Model.SavedInvoice.DocumentType == "TaxInvoice" && Model.CurrentBusiness.ShowUpiQrOnBill && !string.IsNullOrWhiteSpace(Model.CurrentBusiness.UpiId))
+{
+@($"Pay via UPI: *{Model.CurrentBusiness.UpiId}*\n")
+}
+Digital Receipt Link: @invoiceLink
+
+Thank you!</textarea>
+                    </div>
+                    <div class="bg-body-tertiary border rounded-3 p-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <span class="small fw-semibold">📎 Attach Bill Receipt Image:</span>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-outline-primary btn-sm" onclick="downloadBillImage('@Model.SavedInvoice.InvoiceNumber')">
+                                ⬇️ Download (.png)
+                            </button>
+                            <button type="button" class="btn btn-primary btn-sm" onclick="shareBillFileAndText('@Model.SavedInvoice.InvoiceNumber')">
+                                📤 Share Bill + Text
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-success px-4 fw-semibold" onclick="launchEditedWhatsApp()">
+                        Send Text on WhatsApp →
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -201,10 +454,57 @@ else
 <script>
     const bizState = "@Model.CurrentBusiness.StateCode";
 
+    function toggleDocMode() {
+        const mode = document.getElementById("docTypeSelect")?.value;
+        const paidWrap = document.getElementById("amountPaidWrap");
+        const btn = document.getElementById("submitBillBtn");
+        if (mode === "Estimate") {
+            paidWrap.style.opacity = "0.45";
+            btn.innerText = "Save Quotation / Estimate";
+        } else if (mode === "CreditNote") {
+            paidWrap.style.opacity = "1";
+            btn.innerText = "Issue Credit Note & Restore Stock";
+        } else {
+            paidWrap.style.opacity = "1";
+            btn.innerText = "Save & Generate UPI Bill";
+        }
+    }
+
+    function addItemRow() {
+        const tbody = document.getElementById("itemsTbody");
+        const firstRow = tbody.querySelector("tr");
+        const clone = firstRow.cloneNode(true);
+        clone.querySelector(".item-select").selectedIndex = 0;
+        clone.querySelector(".qty-input").value = 1;
+        clone.querySelector(".rate-input").value = 0;
+        clone.querySelector(".disc-input").value = 0;
+        clone.querySelector(".tax-input").value = 18;
+        clone.querySelector(".row-total").innerText = "₹ 0.00";
+        tbody.appendChild(clone);
+        reindexRows();
+    }
+
+    function removeItemRow(btn) {
+        const tbody = document.getElementById("itemsTbody");
+        if (tbody.querySelectorAll("tr").length <= 1) return;
+        btn.closest("tr").remove();
+        reindexRows();
+        recalcAll();
+    }
+
+    function reindexRows() {
+        document.querySelectorAll("#itemsTbody tr").forEach((tr, idx) => {
+            tr.querySelector(".item-select").name = `Lines[${idx}].ItemId`;
+            tr.querySelector(".qty-input").name = `Lines[${idx}].Qty`;
+            tr.querySelector(".rate-input").name = `Lines[${idx}].Rate`;
+            tr.querySelector(".disc-input").name = `Lines[${idx}].DiscountPercent`;
+            tr.querySelector(".tax-input").name = `Lines[${idx}].TaxRate`;
+        });
+    }
+
     function scanPosBarcode(input) {
         const code = input.value.trim().toLowerCase();
         if (!code) return;
-
         const selects = Array.from(document.querySelectorAll(".item-select"));
         if (!selects.length) return;
 
@@ -215,13 +515,11 @@ else
                 break;
             }
         }
-
         if (!matchedItemId) {
             alert("No item matched barcode / SKU: " + input.value);
             input.select();
             return;
         }
-
         for (const sel of selects) {
             if (sel.value === matchedItemId) {
                 const qtyInput = sel.closest("tr").querySelector(".qty-input");
@@ -231,7 +529,6 @@ else
                 return;
             }
         }
-
         for (const sel of selects) {
             if (sel.value === "0") {
                 sel.value = matchedItemId;
@@ -240,8 +537,11 @@ else
                 return;
             }
         }
-
-        alert("All 4 bill rows are full.");
+        addItemRow();
+        const updatedSelects = Array.from(document.querySelectorAll(".item-select"));
+        const lastSel = updatedSelects[updatedSelects.length - 1];
+        lastSel.value = matchedItemId;
+        onItemChange(lastSel);
         input.value = "";
     }
 
@@ -256,24 +556,111 @@ else
     function recalcAll() {
         const partyOpt = document.getElementById("partySelect").selectedOptions[0];
         const intra = partyOpt && partyOpt.dataset.state === bizState;
+        const shipping = parseFloat(document.getElementById("shippingInput")?.value) || 0;
         let sub = 0, tax = 0;
-        document.querySelectorAll("#itemsTable tbody tr").forEach(tr => {
+
+        document.querySelectorAll("#itemsTbody tr").forEach(tr => {
             const qty = parseFloat(tr.querySelector(".qty-input").value) || 0;
             const rate = parseFloat(tr.querySelector(".rate-input").value) || 0;
+            const disc = Math.min(100, Math.max(0, parseFloat(tr.querySelector(".disc-input").value) || 0));
             const gst = parseFloat(tr.querySelector(".tax-input").value) || 0;
-            const base = qty * rate;
+
+            const grossBeforeDisc = qty * rate;
+            const base = grossBeforeDisc * (1 - disc / 100);
             const t = base * (gst / 100);
-            sub += base; tax += t;
+            sub += base;
+            tax += t;
             tr.querySelector(".row-total").innerText = "₹ " + (base + t).toFixed(2);
         });
+
         document.getElementById("taxSummary").innerText = intra
-            ? `CGST: ₹${(tax/2).toFixed(2)} | SGST: ₹${(tax/2).toFixed(2)} | IGST: ₹0.00`
-            : `CGST: ₹0.00 | SGST: ₹0.00 | IGST: ₹${tax.toFixed(2)}`;
-        document.getElementById("grandTotal").innerText = "₹ " + Math.round(sub + tax).toFixed(2);
+            ? "CGST: ₹" + (tax / 2).toFixed(2) + " | SGST: ₹" + (tax / 2).toFixed(2) + " | IGST: ₹0.00"
+            : "CGST: ₹0.00 | SGST: ₹0.00 | IGST: ₹" + tax.toFixed(2);
+        document.getElementById("grandTotal").innerText = "₹ " + Math.round(sub + tax + shipping).toFixed(2);
     }
 
     function printReceipt(mode) {
         document.body.classList.toggle("thermal-mode", mode === "thermal");
         window.print();
+    }
+
+    function normalizeWhatsAppPhone(raw) {
+        let digits = (raw || "").replace(/\D/g, "");
+        if (digits.length === 10) digits = "91" + digits;
+        if (digits.length === 14 && digits.startsWith("9191")) digits = digits.substring(2);
+        return digits;
+    }
+
+    function launchEditedWhatsApp() {
+        const phone = normalizeWhatsAppPhone(document.getElementById("waRecipientPhone")?.value);
+        const text = encodeURIComponent(document.getElementById("waCustomMessage")?.value || "");
+        const base = "https://wa.me" + "/";
+        const url = phone ? (base + phone + "?text=" + text) : (base + "?text=" + text);
+        window.open(url, "_blank", "noopener");
+    }
+
+    async function buildBillCanvasBlob() {
+        const msg = document.getElementById("waCustomMessage")?.value || "";
+        const lines = msg.split("\n");
+        const width = 760;
+        const lineHeight = 30;
+        const qrImg = document.getElementById("upiQrImg");
+        const qrSpace = qrImg ? 200 : 20;
+        const height = Math.max(420, lines.length * lineHeight + qrSpace + 80);
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = "#0f62fe";
+        ctx.fillRect(0, 0, width, 12);
+
+        ctx.fillStyle = "#111827";
+        let y = 52;
+        for (const rawLine of lines) {
+            if (rawLine.startsWith("Digital Receipt Link:")) continue;
+            const clean = rawLine.replace(/\*/g, "");
+            ctx.font = rawLine.includes("*") ? "bold 20px Segoe UI, Arial, sans-serif" : "19px Segoe UI, Arial, sans-serif";
+            ctx.fillText(clean, 36, y);
+            y += lineHeight;
+        }
+
+        if (qrImg && qrImg.complete) {
+            ctx.drawImage(qrImg, 36, y + 10, 150, 150);
+            ctx.font = "bold 17px Segoe UI, Arial, sans-serif";
+            ctx.fillText("Scan to Pay via UPI", 205, y + 85);
+        }
+        return await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    }
+
+    async function downloadBillImage(invNo) {
+        const blob = await buildBillCanvasBlob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "Udyog_" + invNo + ".png";
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    async function shareBillFileAndText(invNo) {
+        const blob = await buildBillCanvasBlob();
+        const file = new File([blob], "Udyog_" + invNo + ".png", { type: "image/png" });
+        const text = document.getElementById("waCustomMessage")?.value || "";
+
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            try {
+                await navigator.share({ title: "Invoice " + invNo, text: text, files: [file] });
+                return;
+            } catch (err) {
+                if (err.name === "AbortError") return;
+            }
+        }
+        await downloadBillImage(invNo);
+        alert("Bill receipt downloaded (Udyog_" + invNo + ".png). Attach it directly in WhatsApp!");
+        launchEditedWhatsApp();
     }
 </script>

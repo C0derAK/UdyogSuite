@@ -24,9 +24,16 @@ public class LoginModel : PageModel
 
     // Registration Inputs
     [BindProperty] public string FullName { get; set; } = string.Empty;
+    [BindProperty] public List<string> CoOwnersList { get; set; } = new();
     [BindProperty] public string BusinessName { get; set; } = string.Empty;
+    [BindProperty] public string IndustryPreset { get; set; } = "Retail";
+    [BindProperty] public string? CustomIndustryName { get; set; }
+    [BindProperty] public string Phone { get; set; } = string.Empty;
     [BindProperty] public string? GSTIN { get; set; }
+    [BindProperty] public string Country { get; set; } = "India";
     [BindProperty] public string StateCode { get; set; } = "29";
+    [BindProperty] public string CityTownVillage { get; set; } = string.Empty;
+    [BindProperty] public string Address { get; set; } = string.Empty;
     [BindProperty] public string UpiId { get; set; } = string.Empty;
     [BindProperty] public string RegisterEmail { get; set; } = string.Empty;
     [BindProperty] public string RegisterPassword { get; set; } = string.Empty;
@@ -74,7 +81,6 @@ public class LoginModel : PageModel
 
         await SignInUserAsync(user, RememberMe);
 
-        // Trigger Welcome Modal
         PopupType = "welcome";
         PopupUserName = user.FullName;
         PopupBusinessName = user.Business?.Name ?? "Udyog Workspace";
@@ -103,11 +109,27 @@ public class LoginModel : PageModel
 
         await using var tx = await _db.Database.BeginTransactionAsync();
 
+        var allOwners = new List<string> { FullName.Trim() };
+        allOwners.AddRange(CoOwnersList.Where(o => !string.IsNullOrWhiteSpace(o)).Select(o => o.Trim()));
+
+        // If user entered a custom business type manually, automatically set IndustryPreset = "Custom"
+        bool hasManualCustom = !string.IsNullOrWhiteSpace(CustomIndustryName);
+        string resolvedPreset = hasManualCustom
+            ? "Custom"
+            : (string.IsNullOrWhiteSpace(IndustryPreset) ? "Retail" : IndustryPreset.Trim());
+
         var biz = new Models.Business
         {
             Name = BusinessName.Trim(),
+            IndustryPreset = resolvedPreset,
+            CustomIndustryName = hasManualCustom ? CustomIndustryName!.Trim() : string.Empty,
+            Phone = Phone?.Trim() ?? string.Empty,
             GSTIN = string.IsNullOrWhiteSpace(GSTIN) ? "URP" : GSTIN.Trim().ToUpperInvariant(),
+            Country = string.IsNullOrWhiteSpace(Country) ? "India" : Country.Trim(),
             StateCode = string.IsNullOrWhiteSpace(StateCode) ? "29" : StateCode.Trim(),
+            CityTownVillage = CityTownVillage?.Trim() ?? string.Empty,
+            Address = Address?.Trim() ?? string.Empty,
+            CoOwners = string.Join(", ", allOwners.Distinct(StringComparer.OrdinalIgnoreCase)),
             UpiId = string.IsNullOrWhiteSpace(UpiId) ? "merchant@upi" : UpiId.Trim(),
             PlanName = "Free"
         };
@@ -138,7 +160,6 @@ public class LoginModel : PageModel
 
         await SignInUserAsync(user, true);
 
-        // Trigger Welcome Modal for newly registered shopkeeper
         PopupType = "welcome";
         PopupUserName = user.FullName;
         PopupBusinessName = biz.Name;
@@ -151,7 +172,6 @@ public class LoginModel : PageModel
         var userName = User.Identity?.Name ?? "User";
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
 
-        // Trigger Goodbye Modal on login page
         PopupType = "goodbye";
         PopupUserName = userName;
         return RedirectToPage("/Account/Login");

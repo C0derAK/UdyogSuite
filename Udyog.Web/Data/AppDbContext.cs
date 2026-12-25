@@ -19,6 +19,9 @@ public class AppDbContext : DbContext
     public DbSet<AiModelMetadata> AiModels => Set<AiModelMetadata>();
     public DbSet<PasswordResetRequest> PasswordResetRequests => Set<PasswordResetRequest>();
     public DbSet<PlatformSetting> PlatformSettings => Set<PlatformSetting>();
+    public DbSet<BusinessExpense> Expenses => Set<BusinessExpense>();
+    public DbSet<PlanUpgradeRequest> PlanUpgradeRequests => Set<PlanUpgradeRequest>();
+
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

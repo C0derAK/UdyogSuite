@@ -37,7 +37,7 @@
                                 <option value="">-- Choose Supplier --</option>
                                 @foreach (var s in Model.Suppliers)
                                 {
-                                    <option value="@s.Id">@s.Name (@(string.IsNullOrWhiteSpace(s.GSTIN) ? $"State {s.StateCode}" : s.GSTIN))</option>
+                                    <option value="@s.Id">@s.Name (@(string.IsNullOrWhiteSpace(s.GSTIN) ? $"State {s.StateCode}" : s.GSTIN))@(!string.IsNullOrWhiteSpace(s.CityTownVillage) ? $" • {s.CityTownVillage}" : "")</option>
                                 }
                             </select>
                         </div>
@@ -145,9 +145,9 @@
     </div>
 </div>
 
-<!-- Quick Add Supplier Modal -->
+<!-- Quick Add Supplier Modal (With Rich Optional B2B Profile Fields) -->
 <div class="modal fade" id="addSupplierModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content udyog-card">
             <form method="post" asp-page-handler="AddSupplier">
                 <div class="modal-header">
@@ -155,17 +155,27 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="mb-2">
-                        <label class="form-label small fw-semibold">Supplier / Distributor Name *</label>
-                        <input asp-for="NewSupplierName" class="form-control" required />
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Supplier / Distributor Name *</label>
+                            <input asp-for="NewSupplierName" class="form-control" placeholder="e.g. Kaveri Agro Feeds Pvt Ltd" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Supplier GSTIN (Optional, for ITC)</label>
+                            <input asp-for="NewSupplierGstin" class="form-control text-uppercase" maxlength="15" placeholder="29AABCU9603R1ZM" />
+                        </div>
                     </div>
                     <div class="row g-2 mb-2">
-                        <div class="col-6">
-                            <label class="form-label small fw-semibold">Phone</label>
-                            <input asp-for="NewSupplierPhone" class="form-control" />
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Phone (Optional)</label>
+                            <input asp-for="NewSupplierPhone" type="tel" class="form-control" placeholder="+91 9876543210" />
                         </div>
-                        <div class="col-6">
-                            <label class="form-label small fw-semibold">State Code</label>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Email Address (Optional)</label>
+                            <input asp-for="NewSupplierEmail" type="email" class="form-control" placeholder="accounts@vendor.com" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">State Code *</label>
                             <select asp-for="NewSupplierState" class="form-select">
                                 @foreach (var st in Udyog.Services.GstStatesHelper.AllStates)
                                 {
@@ -174,12 +184,33 @@
                             </select>
                         </div>
                     </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-semibold">Supplier GSTIN (for ITC)</label>
-                        <input asp-for="NewSupplierGstin" class="form-control text-uppercase" maxlength="15" />
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">City / Town / Village (Optional)</label>
+                            <input asp-for="NewSupplierCity" class="form-control" placeholder="Bengaluru / Patna" />
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label small fw-semibold">Street / Warehouse Address (Optional)</label>
+                            <input asp-for="NewSupplierAddress" class="form-control" placeholder="Industrial Area, Phase 2" />
+                        </div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Vendor Bank Account / UPI ID (Optional)</label>
+                            <input asp-for="NewSupplierBankOrUpi" class="form-control" placeholder="vendor@upi or IFSC / A/C No" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Opening Balance (₹)</label>
+                            <input asp-for="NewSupplierOpeningBalance" type="number" step="0.01" value="0" class="form-control" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Credit Limit (₹)</label>
+                            <input asp-for="NewSupplierCreditLimit" type="number" step="0.01" value="0" class="form-control" />
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-udyog-primary btn-sm px-4">Save Supplier</button>
                 </div>
             </form>

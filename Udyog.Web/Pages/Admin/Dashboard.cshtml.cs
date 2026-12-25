@@ -23,6 +23,7 @@ public class DashboardModel : PageModel
     public List<BusinessRow> Businesses { get; set; } = new();
     public List<ModelRow> AllModels { get; set; } = new();
     public List<PasswordResetRequest> PendingResets { get; set; } = new();
+    public List<PlanUpgradeRequest> PendingUpgrades { get; set; } = new();
 
     [BindProperty] public PlatformSetting GreetingSettings { get; set; } = new();
     [TempData] public string? StatusMessage { get; set; }
@@ -58,7 +59,6 @@ public class DashboardModel : PageModel
         TotalUsers = await _db.Users.CountAsync();
         TotalInvoices = await _db.Invoices.CountAsync();
 
-        // Cast to double so SQLite, SQL Server, and PostgreSQL all translate SUM cleanly
         var totalDouble = await _db.Invoices.SumAsync(i => (double?)i.GrandTotal) ?? 0.0;
         PlatformGmv = (decimal)totalDouble;
 
@@ -115,7 +115,14 @@ public class DashboardModel : PageModel
             .Where(r => r.Status == "Pending")
             .OrderByDescending(r => r.RequestedAt)
             .ToListAsync();
+
+        PendingUpgrades = await _db.PlanUpgradeRequests
+            .Include(r => r.Business)
+            .Where(r => r.Status == "Pending")
+            .OrderByDescending(r => r.RequestedAt)
+            .ToListAsync();
     }
+
     public async Task<IActionResult> OnPostSaveGreetingAsync()
     {
         var existing = await _db.PlatformSettings.FirstOrDefaultAsync();
@@ -128,9 +135,40 @@ public class DashboardModel : PageModel
             existing.WelcomeTitle = GreetingSettings.WelcomeTitle;
             existing.WelcomeSubtitle = GreetingSettings.WelcomeSubtitle;
             existing.LogoutMessage = GreetingSettings.LogoutMessage;
+            existing.PlatformUpiId = string.IsNullOrWhiteSpace(GreetingSettings.PlatformUpiId) ? "udyog-saas@upi" : GreetingSettings.PlatformUpiId.Trim();
+            existing.ProMonthlyPrice = GreetingSettings.ProMonthlyPrice > 0 ? GreetingSettings.ProMonthlyPrice : 499m;
+            existing.EnterpriseMonthlyPrice = GreetingSettings.EnterpriseMonthlyPrice > 0 ? GreetingSettings.EnterpriseMonthlyPrice : 1499m;
         }
         await _db.SaveChangesAsync();
-        StatusMessage = "Updated platform Welcome & Logout popup messages!";
+        StatusMessage = "Updated platform branding, UPI ID, and subscription pricing!";
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostApproveUpgradeAsync(int requestId)
+    {
+        var req = await _db.PlanUpgradeRequests
+            .Include(r => r.Business)
+            .FirstOrDefaultAsync(r => r.Id == requestId);
+
+        if (req != null && req.Business != null)
+        {
+            req.Status = "Approved";
+            req.Business.PlanName = req.RequestedPlan;
+            await _db.SaveChangesAsync();
+            StatusMessage = $"Approved {req.RequestedPlan} plan for '{req.Business.Name}' (UTR: {req.UtrReference}).";
+        }
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostRejectUpgradeAsync(int requestId)
+    {
+        var req = await _db.PlanUpgradeRequests.FindAsync(requestId);
+        if (req != null)
+        {
+            req.Status = "Rejected";
+            await _db.SaveChangesAsync();
+            StatusMessage = $"Rejected upgrade request (UTR: {req.UtrReference}).";
+        }
         return RedirectToPage();
     }
 

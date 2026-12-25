@@ -10,7 +10,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
         <h4 class="fw-bold mb-0">@ui.PartyLabel Khata Ledger &amp; Collections</h4>
-        <span class="text-muted small">Track credit dues, record Cash/UPI settlements, and send WhatsApp payment reminders</span>
+        <span class="text-muted small">Track credit dues, record Cash/UPI settlements, and send customizable WhatsApp payment reminders</span>
     </div>
     <div class="d-flex gap-2">
         <a asp-page="/Business/Settings" class="btn btn-outline-secondary btn-sm">+ Add New @ui.PartyLabel</a>
@@ -49,7 +49,7 @@
 </div>
 
 <div class="row g-4">
-    <!-- Left: Customer Balance Table + WhatsApp & Edit Buttons -->
+    <!-- Left: Customer Balance Table + Editable WhatsApp & Edit Buttons -->
     <div class="col-lg-8">
         <div class="card udyog-card">
             <div class="card-header bg-body fw-bold d-flex justify-content-between align-items-center">
@@ -70,7 +70,13 @@
                         @foreach (var c in Model.Customers)
                         {
                             <tr>
-                                <td class="fw-semibold">@c.Name</td>
+                                <td>
+                                    <div class="fw-semibold">@c.Name</div>
+                                    @if (!string.IsNullOrWhiteSpace(c.CityTownVillage))
+                                    {
+                                        <div class="text-muted" style="font-size:11px;">📍 @c.CityTownVillage</div>
+                                    }
+                                </td>
                                 <td class="small">
                                     <div>@(string.IsNullOrWhiteSpace(c.Phone) ? "No Phone" : c.Phone)</div>
                                     <div class="text-muted" style="font-size:11px;">@(string.IsNullOrWhiteSpace(c.GSTIN) ? $"State {c.StateCode}" : c.GSTIN)</div>
@@ -89,18 +95,32 @@
                                 </td>
                                 <td class="text-end">
                                     <div class="d-inline-flex gap-1">
-                                        @if (c.CurrentBalance > 0 && Model.WhatsAppLinks.TryGetValue(c.Id, out var waUrl))
+                                        @if (c.CurrentBalance > 0)
                                         {
-                                            <a href="@waUrl" target="_blank" rel="noopener" class="btn btn-success btn-sm">
+                                            <button type="button" class="btn btn-success btn-sm"
+                                                    data-party="@c.Name"
+                                                    data-phone="@(c.Phone ?? "")"
+                                                    data-due="@c.CurrentBalance.ToString("N2")"
+                                                    onclick="openKhataWhatsApp(this)">
                                                 💬 WhatsApp
-                                            </a>
+                                            </button>
                                             <button type="button" class="btn btn-outline-primary btn-sm"
                                                     onclick="prefillPayment(@c.Id, '@c.CurrentBalance.ToString("F2")')">
                                                 + Receive
                                             </button>
                                         }
                                         <button type="button" class="btn btn-outline-secondary btn-sm"
-                                                onclick="openEditParty(@c.Id, '@c.Name.Replace("'", "\\'")', '@(c.Phone ?? "")', '@(c.GSTIN ?? "")', '@c.StateCode')">
+                                                data-id="@c.Id"
+                                                data-name="@c.Name"
+                                                data-phone="@(c.Phone ?? "")"
+                                                data-email="@(c.Email ?? "")"
+                                                data-gstin="@(c.GSTIN ?? "")"
+                                                data-state="@c.StateCode"
+                                                data-city="@(c.CityTownVillage ?? "")"
+                                                data-address="@(c.Address ?? "")"
+                                                data-bank="@(c.BankDetailsOrUpi ?? "")"
+                                                data-credit="@c.CreditLimit.ToString("F2")"
+                                                onclick="openEditParty(this)">
                                             ✏️ Edit
                                         </button>
                                     </div>
@@ -183,9 +203,48 @@
     </div>
 </div>
 
-<!-- Edit Party Modal -->
-<div class="modal fade" id="editPartyModal" tabindex="-1">
+<!-- EDITABLE WHATSAPP KHATA REMINDER MODAL -->
+<div class="modal fade" id="khataWhatsAppModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content udyog-card">
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold">💬 Edit &amp; Send Khata Reminder on WhatsApp</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Recipient WhatsApp Number (with 91, e.g., 919876543210)</label>
+                    <input type="tel" id="khataWaPhone" class="form-control" placeholder="919876543210" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Customize Reminder Message Before Sending</label>
+                    <textarea id="khataWaMessage" class="form-control" rows="8"></textarea>
+                </div>
+                <div class="bg-body-tertiary border rounded-3 p-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span class="small fw-semibold">📎 Attach Statement Image:</span>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-primary btn-sm" onclick="downloadKhataSlip()">
+                            ⬇️ Download (.png)
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="shareKhataSlipAndText()">
+                            📤 Share Slip + Text
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-success btn-sm px-4 fw-semibold" onclick="launchKhataWhatsApp()">
+                    Send Text on WhatsApp →
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Party Modal (With Rich Optional Fields) -->
+<div class="modal fade" id="editPartyModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content udyog-card">
             <form method="post" asp-page-handler="EditParty">
                 <input type="hidden" asp-for="EditPartyId" id="editPartyId" />
@@ -194,16 +253,26 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="mb-2">
-                        <label class="form-label small fw-semibold">Name *</label>
-                        <input asp-for="EditPartyName" id="editPartyName" class="form-control" required />
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Name *</label>
+                            <input asp-for="EditPartyName" id="editPartyName" class="form-control" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">GSTIN (Optional)</label>
+                            <input asp-for="EditPartyGstin" id="editPartyGstin" class="form-control text-uppercase" maxlength="15" />
+                        </div>
                     </div>
                     <div class="row g-2 mb-2">
-                        <div class="col-6">
+                        <div class="col-md-4">
                             <label class="form-label small fw-semibold">Phone Number</label>
                             <input asp-for="EditPartyPhone" id="editPartyPhone" class="form-control" placeholder="10-digit mobile" />
                         </div>
-                        <div class="col-6">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Email (Optional)</label>
+                            <input asp-for="EditPartyEmail" id="editPartyEmail" type="email" class="form-control" placeholder="customer@email.com" />
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label small fw-semibold">State Code</label>
                             <select asp-for="EditPartyState" id="editPartyState" class="form-select">
                                 @foreach (var st in Udyog.Services.GstStatesHelper.AllStates)
@@ -213,9 +282,25 @@
                             </select>
                         </div>
                     </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-semibold">GSTIN (Optional)</label>
-                        <input asp-for="EditPartyGstin" id="editPartyGstin" class="form-control text-uppercase" maxlength="15" />
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">City / Town / Village</label>
+                            <input asp-for="EditPartyCity" id="editPartyCity" class="form-control" />
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label small fw-semibold">Street / Shop Address</label>
+                            <input asp-for="EditPartyAddress" id="editPartyAddress" class="form-control" />
+                        </div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-8">
+                            <label class="form-label small fw-semibold">Bank Account / UPI ID (Optional)</label>
+                            <input asp-for="EditPartyBankOrUpi" id="editPartyBank" class="form-control" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Credit Limit (₹)</label>
+                            <input asp-for="EditPartyCreditLimit" id="editPartyCredit" type="number" step="0.01" class="form-control" />
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -228,18 +313,108 @@
 </div>
 
 <script>
+    const khataBizName = "@Model.CurrentBusiness.Name";
+    const khataBizUpi = "@Model.CurrentBusiness.UpiId";
+
     function prefillPayment(partyId, amount) {
         document.getElementById('payPartySelect').value = partyId;
         document.getElementById('payAmountInput').value = amount;
         document.getElementById('payAmountInput').focus();
     }
 
-    function openEditParty(id, name, phone, gstin, state) {
-        document.getElementById('editPartyId').value = id;
-        document.getElementById('editPartyName').value = name;
-        document.getElementById('editPartyPhone').value = phone;
-        document.getElementById('editPartyGstin').value = gstin;
-        document.getElementById('editPartyState').value = state || '29';
+    function normalizeWaPhone(raw) {
+        let digits = (raw || "").replace(/\D/g, "");
+        if (digits.length === 10) digits = "91" + digits;
+        if (digits.length === 14 && digits.startsWith("9191")) digits = digits.substring(2);
+        return digits;
+    }
+
+    function openKhataWhatsApp(btn) {
+        const name = btn.dataset.party || "Customer";
+        const due = btn.dataset.due || "0.00";
+        document.getElementById("khataWaPhone").value = normalizeWaPhone(btn.dataset.phone);
+        document.getElementById("khataWaMessage").value =
+            "Namaste *" + name + "*,\n\n" +
+            "Friendly payment reminder from *" + khataBizName + "*.\n" +
+            "Pending Khata Balance: *₹" + due + "*\n" +
+            "Pay via UPI ID: *" + khataBizUpi + "*\n\n" +
+            "Thank you for your business!";
+        new bootstrap.Modal(document.getElementById("khataWhatsAppModal")).show();
+    }
+
+    function launchKhataWhatsApp() {
+        const phone = normalizeWaPhone(document.getElementById("khataWaPhone").value);
+        const text = encodeURIComponent(document.getElementById("khataWaMessage").value || "");
+        const base = "https://wa.me" + "/";
+        const url = phone ? (base + phone + "?text=" + text) : (base + "?text=" + text);
+        window.open(url, "_blank", "noopener");
+    }
+
+    async function buildKhataSlipBlob() {
+        const msg = document.getElementById("khataWaMessage")?.value || "";
+        const lines = msg.split("\n");
+        const width = 720;
+        const height = Math.max(360, lines.length * 32 + 90);
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = "#f59e0b";
+        ctx.fillRect(0, 0, width, 12);
+
+        ctx.fillStyle = "#111827";
+        let y = 56;
+        for (const rawLine of lines) {
+            const clean = rawLine.replace(/\*/g, "");
+            ctx.font = rawLine.includes("*") ? "bold 20px Segoe UI, Arial, sans-serif" : "19px Segoe UI, Arial, sans-serif";
+            ctx.fillText(clean, 36, y);
+            y += 32;
+        }
+        return await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    }
+
+    async function downloadKhataSlip() {
+        const blob = await buildKhataSlipBlob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "Udyog_Khata_Reminder.png";
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    async function shareKhataSlipAndText() {
+        const blob = await buildKhataSlipBlob();
+        const file = new File([blob], "Udyog_Khata_Reminder.png", { type: "image/png" });
+        const text = document.getElementById("khataWaMessage")?.value || "";
+
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            try {
+                await navigator.share({ title: "Khata Reminder", text: text, files: [file] });
+                return;
+            } catch (err) {
+                if (err.name === "AbortError") return;
+            }
+        }
+        await downloadKhataSlip();
+        alert("Khata statement slip downloaded (Udyog_Khata_Reminder.png). Attach it directly in WhatsApp!");
+        launchKhataWhatsApp();
+    }
+
+    function openEditParty(btn) {
+        document.getElementById('editPartyId').value = btn.dataset.id;
+        document.getElementById('editPartyName').value = btn.dataset.name;
+        document.getElementById('editPartyPhone').value = btn.dataset.phone;
+        document.getElementById('editPartyEmail').value = btn.dataset.email;
+        document.getElementById('editPartyGstin').value = btn.dataset.gstin;
+        document.getElementById('editPartyState').value = btn.dataset.state || '29';
+        document.getElementById('editPartyCity').value = btn.dataset.city;
+        document.getElementById('editPartyAddress').value = btn.dataset.address;
+        document.getElementById('editPartyBank').value = btn.dataset.bank;
+        document.getElementById('editPartyCredit').value = btn.dataset.credit || '0';
         new bootstrap.Modal(document.getElementById('editPartyModal')).show();
     }
 </script>

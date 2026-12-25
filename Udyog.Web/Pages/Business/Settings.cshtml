@@ -18,6 +18,75 @@
     <div class="alert alert-info py-2 small">@Model.StatusMessage</div>
 }
 
+<!-- 0. Subscription Plan & Self-Service UPI QR Upgrade -->
+<div class="card udyog-card mb-4" style="border-left: 4px solid var(--udyog-primary, #0f62fe);">
+    <div class="card-header bg-body fw-bold d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span>💎 Current Workspace Plan: <span class="badge bg-primary">@Model.Biz.PlanName</span></span>
+        <span class="small text-muted">
+            @(Model.Biz.PlanName == "Free" ? "Free Tier: 50 Bills/mo • 50 Items • 1 Owner" : "Paid Tier: Unlimited Bills, Items & Multi-Staff Unlocked")
+        </span>
+    </div>
+    <div class="card-body">
+        <div class="row g-3 align-items-stretch">
+            <div class="col-md-4">
+                <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                    <div class="fw-bold">Pro Plan — ₹@Model.ProPrice.ToString("N0") / month</div>
+                    <div class="small text-muted mt-2">
+                        • Unlimited GST Invoices &amp; Estimates<br />
+                        • Unlimited Items &amp; Parties<br />
+                        • Up to 3 Cashier / Accountant Logins<br />
+                        • 30-Day AI Sales Forecasting
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                    <div class="fw-bold text-primary">Enterprise Plan — ₹@Model.EnterprisePrice.ToString("N0") / month</div>
+                    <div class="small text-muted mt-2">
+                        • Everything in Pro<br />
+                        • Unlimited Staff &amp; Counters<br />
+                        • Custom Python (.onnx) AI Models<br />
+                        • Priority Onboarding &amp; Support
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <form method="post" asp-page-handler="RequestUpgrade" class="p-3 rounded-3 border bg-body h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="fw-semibold small mb-2">Instant UPI Upgrade (Pay &amp; Enter UTR)</div>
+                        <select name="requestedPlan" id="upgradePlanSelect" class="form-select form-select-sm mb-2" onchange="togglePlanQr()">
+                            <option value="Pro">Pro Plan (₹@Model.ProPrice.ToString("N0")/mo)</option>
+                            <option value="Enterprise">Enterprise Plan (₹@Model.EnterprisePrice.ToString("N0")/mo)</option>
+                        </select>
+                        <div class="text-center my-2">
+                            <img id="qrProImg" src="data:image/png;base64,@Model.ProQrBase64" alt="Pro UPI QR" style="width:105px;height:105px;border-radius:8px;background:#fff;padding:4px;" />
+                            <img id="qrEntImg" src="data:image/png;base64,@Model.EnterpriseQrBase64" alt="Enterprise UPI QR" style="display:none;width:105px;height:105px;border-radius:8px;background:#fff;padding:4px;" />
+                            <div class="text-muted" style="font-size:11px;">UPI ID: <strong>@Model.PlatformUpiId</strong></div>
+                        </div>
+                    </div>
+                    <div class="input-group input-group-sm mt-1">
+                        <input type="text" name="utrReference" class="form-control" placeholder="12-digit UPI UTR No" required />
+                        <button type="submit" class="btn btn-success fw-semibold">Verify &amp; Upgrade</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        @if (Model.UpgradeHistory.Any())
+        {
+            <div class="mt-3 pt-2 border-top small">
+                <span class="fw-semibold me-2">Recent Upgrade Requests:</span>
+                @foreach (var req in Model.UpgradeHistory)
+                {
+                    <span class="badge @(req.Status == "Approved" ? "bg-success-subtle text-success" : "bg-warning-subtle text-warning") me-2">
+                        @req.RequestedPlan (UTR: @req.UtrReference) — @req.Status
+                    </span>
+                }
+            </div>
+        }
+    </div>
+</div>
+
 <!-- 1. Workspace Appearance & Industry Preset -->
 <div class="card udyog-card mb-4">
     <div class="card-header bg-body fw-bold">Workspace Theme &amp; Industry Preset</div>
@@ -25,31 +94,35 @@
         <form method="post" asp-page-handler="SaveAppearance" class="row g-3 align-items-end">
             <div class="col-md-3">
                 <label class="form-label small fw-semibold">Business Industry Mode</label>
-                <select asp-for="Biz.IndustryPreset" class="form-select">
-                    <option value="Retail">Retail &amp; Kirana Store</option>
-                    <option value="Wholesale">Wholesale &amp; Distribution</option>
-                    <option value="Electronics">Electronics &amp; Hardware</option>
-                    <option value="Pharma">Pharmacy &amp; Medical</option>
+                <select asp-for="Biz.IndustryPreset" id="industryModeSelect" class="form-select" onchange="toggleCustomIndustry()">
+                    @foreach (var opt in Udyog.Services.BusinessThemeService.IndustryOptions)
+                    {
+                        <option value="@opt.Key">@opt.Label</option>
+                    }
                 </select>
             </div>
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold">Navigation Sidebar Theme</label>
-                <select asp-for="Biz.SidebarStyle" class="form-select">
-                    <option value="slate">Executive Slate (Charcoal)</option>
-                    <option value="navy">Corporate Midnight Navy</option>
-                    <option value="emerald">Emerald Commerce Green</option>
-                    <option value="royal">Royal Indigo SaaS</option>
-                </select>
+            <div class="col-md-3" id="customIndustryBox" style="display:@(Model.Biz.IndustryPreset == "Custom" ? "block" : "none");">
+                <label class="form-label small fw-semibold">Custom Business Mode Name</label>
+                <input asp-for="Biz.CustomIndustryName" class="form-control" placeholder="e.g., Dairy &amp; Cold Storage" />
             </div>
             <div class="col-md-2">
-                <label class="form-label small fw-semibold">Brand Accent Color</label>
+                <label class="form-label small fw-semibold">Sidebar Theme</label>
+                <select asp-for="Biz.SidebarStyle" class="form-select">
+                    <option value="slate">Executive Slate</option>
+                    <option value="navy">Midnight Navy</option>
+                    <option value="emerald">Emerald Green</option>
+                    <option value="royal">Royal Indigo</option>
+                </select>
+            </div>
+            <div class="col-md-1">
+                <label class="form-label small fw-semibold">Accent</label>
                 <input asp-for="Biz.BrandColor" type="color" class="form-control form-control-color w-100" />
             </div>
-            <div class="col-md-2">
-                <label class="form-label small fw-semibold">Default Mode</label>
+            <div class="col-md-1">
+                <label class="form-label small fw-semibold">Mode</label>
                 <select asp-for="Biz.DefaultColorMode" class="form-select">
-                    <option value="light">Clean Light</option>
-                    <option value="dark">Pro Dark</option>
+                    <option value="light">Light</option>
+                    <option value="dark">Dark</option>
                 </select>
             </div>
             <div class="col-md-2">
@@ -59,37 +132,107 @@
     </div>
 </div>
 
-<!-- 2. Company & GST Details -->
+<!-- 2. Company, Location, Thermal Printer & Invoice Visibility Configuration -->
 <div class="card udyog-card mb-4">
-    <div class="card-header bg-body fw-bold">Company &amp; GST Configuration</div>
+    <div class="card-header bg-body fw-bold">Company Profile, Thermal Printer &amp; Bill Display Controls</div>
     <div class="card-body">
         <form method="post" asp-page-handler="SaveBusiness" class="row g-3">
             <div class="col-md-4">
-                <label class="form-label small fw-semibold">Business Name</label>
+                <label class="form-label small fw-semibold">Business / Farm / Shop Name *</label>
                 <input asp-for="Biz.Name" class="form-control" required />
             </div>
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">GSTIN</label>
-                <input asp-for="Biz.GSTIN" class="form-control" />
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Business Mobile No</label>
+                <input asp-for="Biz.Phone" type="tel" class="form-control" placeholder="+91 9876543210" />
             </div>
-            <div class="col-md-2">
-                <label class="form-label small fw-semibold">State Code</label>
-                <input asp-for="Biz.StateCode" class="form-control" required />
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">GSTIN</label>
+                <input asp-for="Biz.GSTIN" class="form-control text-uppercase" maxlength="15" />
             </div>
             <div class="col-md-2">
                 <label class="form-label small fw-semibold">Invoice Prefix</label>
                 <input asp-for="Biz.InvoicePrefix" class="form-control" />
             </div>
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">UPI ID (Dynamic QR)</label>
+
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Country (Default: India or Custom)</label>
+                <input asp-for="Biz.Country" list="settingsCountryList" class="form-control" placeholder="India" />
+                <datalist id="settingsCountryList">
+                    <option value="India" />
+                    <option value="Nepal" />
+                    <option value="Bangladesh" />
+                    <option value="Bhutan" />
+                    <option value="Sri Lanka" />
+                    <option value="United Arab Emirates" />
+                </datalist>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">State / UT Code *</label>
+                <select asp-for="Biz.StateCode" class="form-select">
+                    @foreach (var st in Udyog.Services.GstStatesHelper.AllStates)
+                    {
+                        <option value="@st.Code">@st.Code — @st.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">City / Town / Village</label>
+                <input asp-for="Biz.CityTownVillage" class="form-control" placeholder="Enter City / Town / Village" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Merchant UPI ID (Dynamic QR)</label>
                 <input asp-for="Biz.UpiId" class="form-control" required />
             </div>
-            <div class="col-md-6">
-                <label class="form-label small fw-semibold">Address</label>
-                <input asp-for="Biz.Address" class="form-control" />
+
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold">Street / Village / Landmark Address</label>
+                <input asp-for="Biz.Address" class="form-control" placeholder="Full street or farm address" />
             </div>
-            <div class="col-md-2 d-flex align-items-end">
-                <button class="btn btn-udyog-primary w-100">Save Profile</button>
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold">Owners / Partners / Directors (Comma-separated)</label>
+                <input asp-for="Biz.CoOwners" class="form-control" placeholder="Owner 1, Co-Owner 2, Partner 3" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Thermal Paper Roll</label>
+                <select asp-for="Biz.ThermalWidthMm" class="form-select">
+                    <option value="80">80mm (3-inch Roll)</option>
+                    <option value="58">58mm (2-inch Mini)</option>
+                </select>
+            </div>
+
+            <div class="col-12">
+                <label class="form-label small fw-semibold">Custom Receipt Footer / Terms &amp; Conditions Note</label>
+                <input asp-for="Biz.InvoiceFooterNote" class="form-control" placeholder="e.g., Thank you for your business! Goods once sold will not be taken back." />
+            </div>
+
+            <div class="col-12">
+                <label class="form-label small fw-semibold d-block mb-2">Manage What Appears on Printed &amp; Shared GST Bills</label>
+                <div class="d-flex flex-wrap gap-4 bg-body-tertiary p-3 rounded-3 border small">
+                    <div class="form-check">
+                        <input asp-for="Biz.ShowGstinOnBill" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" asp-for="Biz.ShowGstinOnBill">Show GSTIN</label>
+                    </div>
+                    <div class="form-check">
+                        <input asp-for="Biz.ShowPhoneOnBill" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" asp-for="Biz.ShowPhoneOnBill">Show Mobile No</label>
+                    </div>
+                    <div class="form-check">
+                        <input asp-for="Biz.ShowAddressOnBill" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" asp-for="Biz.ShowAddressOnBill">Show Address / City / Country</label>
+                    </div>
+                    <div class="form-check">
+                        <input asp-for="Biz.ShowOwnersOnBill" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" asp-for="Biz.ShowOwnersOnBill">Show Owners / Partners</label>
+                    </div>
+                    <div class="form-check">
+                        <input asp-for="Biz.ShowUpiQrOnBill" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" asp-for="Biz.ShowUpiQrOnBill">Show UPI QR Code</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12 text-end">
+                <button class="btn btn-udyog-primary px-4">Save Profile &amp; Bill Settings</button>
             </div>
         </form>
     </div>
@@ -99,112 +242,175 @@
 <div class="row g-4 mb-4">
     <div class="col-lg-6">
         <div class="card udyog-card h-100">
-            <div class="card-header bg-body fw-bold">@ui.ItemLabel, Barcode &amp; Stock Master</div>
+            <div class="card-header bg-body fw-bold">@ui.ItemLabel, Barcode Generator &amp; Stock Master</div>
             <div class="card-body">
-                <form method="post" asp-page-handler="AddItem" class="row g-2 mb-3">
-                    <div class="col-md-3"><input asp-for="NewItem.Name" placeholder="Name" class="form-control form-control-sm" required /></div>
-                    <div class="col-md-2"><input asp-for="NewItem.SkuBarcode" placeholder="Barcode/SKU" class="form-control form-control-sm" /></div>
-                    <div class="col-md-2"><input asp-for="NewItem.HsnSac" placeholder="@ui.BatchOrHsnLabel" class="form-control form-control-sm" /></div>
-                    <div class="col-md-2"><input asp-for="NewItem.SalePrice" type="number" step="0.01" placeholder="Price ₹" class="form-control form-control-sm" required /></div>
-                    <div class="col-md-1"><input asp-for="NewItem.StockQty" type="number" step="0.01" placeholder="Qty" class="form-control form-control-sm" required /></div>
-                    <div class="col-md-2"><button class="btn btn-success btn-sm w-100">+ Add</button></div>
+                <form method="post" asp-page-handler="AddItem" class="bg-body-tertiary p-3 rounded-3 border mb-3">
+                    <div class="row g-2">
+                        <div class="col-md-5">
+                            <label class="form-label small fw-semibold mb-1">@ui.ItemLabel Name *</label>
+                            <input asp-for="NewItem.Name" placeholder="Enter item name" class="form-control" required />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold mb-1">Barcode / SKU</label>
+                            <div class="input-group">
+                                <input asp-for="NewItem.SkuBarcode" id="newSkuInput" placeholder="Scan or Gen" class="form-control" />
+                                <button type="button" class="btn btn-outline-primary px-2" onclick="generateSku('newSkuInput')" title="Generate Unique Barcode">⚡ Gen</button>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1">@ui.BatchOrHsnLabel</label>
+                            <input asp-for="NewItem.HsnSac" placeholder="8471" class="form-control" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold mb-1">Sale Price (₹) *</label>
+                            <input asp-for="NewItem.SalePrice" type="number" step="0.01" placeholder="0.00" class="form-control" required />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold mb-1">GST Rate (%)</label>
+                            <input asp-for="NewItem.TaxRate" type="number" step="0.01" value="18" class="form-control" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold mb-1">Opening Stock Qty *</label>
+                            <input asp-for="NewItem.StockQty" type="number" step="0.01" placeholder="0" class="form-control" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold mb-1">Batch / Lot No (Optional)</label>
+                            <input asp-for="NewItem.BatchNumber" placeholder="e.g. B-2026-01" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold mb-1">Expiry Date (Optional)</label>
+                            <input asp-for="NewItem.ExpiryDate" type="date" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-12 text-end mt-2">
+                            <button class="btn btn-success px-4 fw-semibold">+ Add @ui.ItemLabel</button>
+                        </div>
+                    </div>
                 </form>
-                <div class="table-responsive">
-                    <table class="table table-sm table-bordered align-middle mb-0">
-                        <thead class="table-light">
-                            <tr><th>@ui.ItemLabel</th><th>Barcode / Price / GST% / Stock</th><th></th></tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var item in Model.Items)
-                            {
-                                <tr class="@(item.StockQty <= item.LowStockAlert ? "table-warning" : "")">
-                                    <td>
-                                        <strong>@item.Name</strong>
-                                        <div class="small text-muted">@ui.BatchOrHsnLabel: @item.HsnSac</div>
-                                    </td>
-                                    <td>
-                                        <form method="post" asp-page-handler="UpdateItem" class="d-flex flex-wrap gap-1 align-items-center">
-                                            <input type="hidden" name="id" value="@item.Id" />
-                                            <input type="text" name="skuBarcode" value="@item.SkuBarcode" placeholder="Barcode" class="form-control form-control-sm" style="width:90px" />
-                                            <input type="number" step="0.01" name="salePrice" value="@item.SalePrice" class="form-control form-control-sm" style="width:72px" />
-                                            <input type="number" step="0.01" name="taxRate" value="@item.TaxRate" class="form-control form-control-sm" style="width:52px" />
-                                            <input type="number" step="0.01" name="stockQty" value="@item.StockQty" class="form-control form-control-sm" style="width:65px" />
-                                            <button class="btn btn-outline-primary btn-sm">Save</button>
-                                        </form>
-                                    </td>
-                                    <td class="text-end">
-                                        <form method="post" asp-page-handler="DeleteItem" onsubmit="return confirm('Delete @item.Name?');">
-                                            <input type="hidden" name="id" value="@item.Id" />
-                                            <button class="btn btn-outline-danger btn-sm">×</button>
-                                        </form>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+
+                <div class="d-flex flex-column gap-2" style="max-height: 480px; overflow-y: auto;">
+                    @foreach (var item in Model.Items)
+                    {
+                        var effectiveSku = string.IsNullOrWhiteSpace(item.SkuBarcode) ? $"UDY{item.Id:D5}" : item.SkuBarcode;
+                        <div class="border rounded-3 p-3 @(item.StockQty <= item.LowStockAlert ? "border-warning bg-warning-subtle" : "bg-body")">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <div>
+                                    <strong class="fs-6">@item.Name</strong>
+                                    <span class="badge bg-secondary-subtle text-secondary ms-2">@ui.BatchOrHsnLabel: @item.HsnSac</span>
+                                    @if (!string.IsNullOrEmpty(item.BatchNumber))
+                                    {
+                                        <span class="badge bg-info-subtle text-info ms-1">Batch: @item.BatchNumber</span>
+                                    }
+                                </div>
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="btn btn-outline-dark btn-sm"
+                                            data-biz="@Model.Biz.Name"
+                                            data-item="@item.Name"
+                                            data-sku="@effectiveSku"
+                                            data-price="@item.SalePrice.ToString("N2")"
+                                            onclick="printBarcodeSticker(this)">
+                                        🏷️ Barcode
+                                    </button>
+                                    <form method="post" asp-page-handler="DeleteItem" onsubmit="return confirm('Delete @item.Name?');" class="m-0">
+                                        <input type="hidden" name="id" value="@item.Id" />
+                                        <button class="btn btn-outline-danger btn-sm">Delete</button>
+                                    </form>
+                                </div>
+                            </div>
+                            <form method="post" asp-page-handler="UpdateItem" class="row g-2 align-items-end">
+                                <input type="hidden" name="id" value="@item.Id" />
+                                <div class="col-6 col-sm-3">
+                                    <label class="form-label text-muted mb-1" style="font-size:11px;">Barcode / SKU</label>
+                                    <input type="text" name="skuBarcode" value="@item.SkuBarcode" placeholder="@effectiveSku" class="form-control form-control-sm" />
+                                </div>
+                                <div class="col-6 col-sm-3">
+                                    <label class="form-label text-muted mb-1" style="font-size:11px;">Sale Price (₹)</label>
+                                    <input type="number" step="0.01" name="salePrice" value="@item.SalePrice" class="form-control form-control-sm" />
+                                </div>
+                                <div class="col-6 col-sm-3">
+                                    <label class="form-label text-muted mb-1" style="font-size:11px;">GST %</label>
+                                    <input type="number" step="0.01" name="taxRate" value="@item.TaxRate" class="form-control form-control-sm" />
+                                </div>
+                                <div class="col-6 col-sm-3">
+                                    <label class="form-label text-muted mb-1" style="font-size:11px;">Stock Qty</label>
+                                    <input type="number" step="0.01" name="stockQty" value="@item.StockQty" class="form-control form-control-sm fw-bold" />
+                                </div>
+                                <div class="col-5">
+                                    <label class="form-label text-muted mb-1" style="font-size:11px;">Batch / Lot #</label>
+                                    <input type="text" name="batchNumber" value="@item.BatchNumber" placeholder="Optional" class="form-control form-control-sm" />
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label text-muted mb-1" style="font-size:11px;">Expiry Date</label>
+                                    <input type="date" name="expiryDate" value="@(item.ExpiryDate?.ToString("yyyy-MM-dd"))" class="form-control form-control-sm" />
+                                </div>
+                                <div class="col-3">
+                                    <button class="btn btn-primary btn-sm w-100">Save</button>
+                                </div>
+                            </form>
+                        </div>
+                    }
                 </div>
             </div>
         </div>
     </div>
+
     <div class="col-lg-6">
         <div class="card udyog-card h-100">
             <div class="card-header bg-body fw-bold">@ui.PartyLabel &amp; Supplier Master</div>
             <div class="card-body">
-                <form method="post" asp-page-handler="AddParty" class="row g-2 mb-3">
-                    <div class="col-md-3"><input asp-for="NewParty.Name" placeholder="Name" class="form-control form-control-sm" required /></div>
-                    <div class="col-md-2"><input asp-for="NewParty.Phone" placeholder="Phone" class="form-control form-control-sm" /></div>
-                    <div class="col-md-3"><input asp-for="NewParty.GSTIN" placeholder="GSTIN (opt)" class="form-control form-control-sm text-uppercase" maxlength="15" /></div>
-                    <div class="col-md-2">
-                        <select asp-for="NewParty.PartyType" class="form-select form-select-sm">
-                            <option value="Customer">Customer</option>
-                            <option value="Supplier">Supplier</option>
-                        </select>
-                    </div>
-                    <div class="col-md-2">
-                        <div class="input-group input-group-sm">
-                            <input asp-for="NewParty.StateCode" value="29" class="form-control" title="State Code" />
-                            <button class="btn btn-success">+</button>
+                <form method="post" asp-page-handler="AddParty" class="bg-body-tertiary p-3 rounded-3 border mb-3">
+                    <div class="row g-2">
+                        <div class="col-md-5"><input asp-for="NewParty.Name" placeholder="Name *" class="form-control form-control-sm" required /></div>
+                        <div class="col-md-4"><input asp-for="NewParty.Phone" placeholder="Phone (opt)" class="form-control form-control-sm" /></div>
+                        <div class="col-md-3">
+                            <select asp-for="NewParty.PartyType" class="form-select form-select-sm">
+                                <option value="Customer">Customer</option>
+                                <option value="Supplier">Supplier</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4"><input asp-for="NewParty.Email" type="email" placeholder="Email (opt)" class="form-control form-control-sm" /></div>
+                        <div class="col-md-5"><input asp-for="NewParty.GSTIN" placeholder="GSTIN (opt)" class="form-control form-control-sm text-uppercase" maxlength="15" /></div>
+                        <div class="col-md-3"><input asp-for="NewParty.StateCode" value="@Model.Biz.StateCode" class="form-control form-control-sm" title="State Code" placeholder="State" /></div>
+                        <div class="col-md-4"><input asp-for="NewParty.CityTownVillage" placeholder="City / Village (opt)" class="form-control form-control-sm" /></div>
+                        <div class="col-md-5"><input asp-for="NewParty.BankDetailsOrUpi" placeholder="Bank A/C or UPI (opt)" class="form-control form-control-sm" /></div>
+                        <div class="col-md-3">
+                            <button class="btn btn-success btn-sm w-100 fw-semibold">+ Add Party</button>
                         </div>
                     </div>
                 </form>
-                <div class="table-responsive">
-                    <table class="table table-sm table-bordered align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>@ui.PartyLabel Details (Edit)</th>
-                                <th class="text-end">Due</th>
-                                <th></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var p in Model.Parties)
-                            {
-                                <tr>
-                                    <td>
-                                        <form method="post" asp-page-handler="UpdateParty" class="d-flex flex-wrap gap-1 align-items-center">
-                                            <input type="hidden" name="id" value="@p.Id" />
-                                            <input type="text" name="name" value="@p.Name" class="form-control form-control-sm" style="width:125px" required />
-                                            <input type="text" name="phone" value="@p.Phone" placeholder="Phone" class="form-control form-control-sm" style="width:95px" />
-                                            <input type="text" name="gstin" value="@p.GSTIN" placeholder="GSTIN" maxlength="15" class="form-control form-control-sm text-uppercase" style="width:110px" />
-                                            <input type="text" name="stateCode" value="@p.StateCode" maxlength="2" class="form-control form-control-sm" style="width:42px" title="State Code" />
-                                            <select name="partyType" class="form-select form-select-sm" style="width:92px">
-                                                <option value="Customer" selected="@(p.PartyType != "Supplier")">Customer</option>
-                                                <option value="Supplier" selected="@(p.PartyType == "Supplier")">Supplier</option>
-                                            </select>
-                                            <button class="btn btn-outline-primary btn-sm">Save</button>
-                                        </form>
-                                    </td>
-                                    <td class="text-end small text-danger fw-semibold">₹@p.CurrentBalance.ToString("N0")</td>
-                                    <td class="text-end">
-                                        <form method="post" asp-page-handler="DeleteParty" onsubmit="return confirm('Delete @p.Name?');">
-                                            <input type="hidden" name="id" value="@p.Id" />
-                                            <button class="btn btn-outline-danger btn-sm">×</button>
-                                        </form>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                <div class="d-flex flex-column gap-2" style="max-height: 480px; overflow-y: auto;">
+                    @foreach (var p in Model.Parties)
+                    {
+                        <div class="border rounded-3 p-2 bg-body">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <div>
+                                    <strong class="small">@p.Name</strong>
+                                    <span class="badge bg-secondary-subtle text-secondary ms-1">@p.PartyType</span>
+                                    <span class="small text-danger fw-semibold ms-2">Due: ₹@p.CurrentBalance.ToString("N0")</span>
+                                </div>
+                                <form method="post" asp-page-handler="DeleteParty" onsubmit="return confirm('Delete @p.Name?');" class="m-0">
+                                    <input type="hidden" name="id" value="@p.Id" />
+                                    <button class="btn btn-outline-danger btn-sm py-0 px-2">×</button>
+                                </form>
+                            </div>
+                            <form method="post" asp-page-handler="UpdateParty" class="row g-1 align-items-center">
+                                <input type="hidden" name="id" value="@p.Id" />
+                                <div class="col-4"><input type="text" name="name" value="@p.Name" class="form-control form-control-sm" required /></div>
+                                <div class="col-4"><input type="text" name="phone" value="@p.Phone" placeholder="Phone" class="form-control form-control-sm" /></div>
+                                <div class="col-4"><input type="text" name="email" value="@p.Email" placeholder="Email" class="form-control form-control-sm" /></div>
+                                <div class="col-4"><input type="text" name="gstin" value="@p.GSTIN" placeholder="GSTIN" maxlength="15" class="form-control form-control-sm text-uppercase" /></div>
+                                <div class="col-3"><input type="text" name="cityTownVillage" value="@p.CityTownVillage" placeholder="City" class="form-control form-control-sm" /></div>
+                                <div class="col-2"><input type="text" name="stateCode" value="@p.StateCode" maxlength="2" class="form-control form-control-sm" title="State" /></div>
+                                <div class="col-3">
+                                    <select name="partyType" class="form-select form-select-sm">
+                                        <option value="Customer" selected="@(p.PartyType != "Supplier")">Customer</option>
+                                        <option value="Supplier" selected="@(p.PartyType == "Supplier")">Supplier</option>
+                                    </select>
+                                </div>
+                                <div class="col-9"><input type="text" name="bankDetailsOrUpi" value="@p.BankDetailsOrUpi" placeholder="Bank A/C or UPI ID" class="form-control form-control-sm" /></div>
+                                <div class="col-3"><button class="btn btn-outline-primary btn-sm w-100">Save</button></div>
+                            </form>
+                        </div>
+                    }
                 </div>
             </div>
         </div>
@@ -277,3 +483,50 @@
         </div>
     </div>
 </div>
+
+<script>
+    function togglePlanQr() {
+        const plan = document.getElementById('upgradePlanSelect').value;
+        document.getElementById('qrProImg').style.display = plan === 'Pro' ? 'inline-block' : 'none';
+        document.getElementById('qrEntImg').style.display = plan === 'Enterprise' ? 'inline-block' : 'none';
+    }
+
+    function toggleCustomIndustry() {
+        const sel = document.getElementById('industryModeSelect');
+        const box = document.getElementById('customIndustryBox');
+        box.style.display = sel.value === 'Custom' ? 'block' : 'none';
+    }
+
+    function generateSku(inputId) {
+        const code = "UDY" + Math.floor(100000 + Math.random() * 900000);
+        document.getElementById(inputId).value = code;
+    }
+
+    function printBarcodeSticker(btn) {
+        const bizName = btn.dataset.biz || "Udyog";
+        const itemName = btn.dataset.item || "Item";
+        const sku = btn.dataset.sku || "UDY00001";
+        const price = btn.dataset.price || "0.00";
+
+        const win = window.open("", "_blank", "width=420,height=340");
+        win.document.write(`
+            <html>
+            <head><title>Barcode - ${sku}</title></head>
+            <body style="font-family:Arial,sans-serif;text-align:center;padding:16px;">
+                <div style="font-size:11px;font-weight:bold;text-transform:uppercase;">${bizName}</div>
+                <div style="font-size:13px;margin:4px 0;">${itemName}</div>
+                <svg id="bcSvg"></svg>
+                <div style="font-size:14px;font-weight:bold;margin-top:4px;">MRP: ₹${price}</div>
+                <script src="https://jsdelivr.net"><\/script>
+                <script>
+                    window.onload = function() {
+                        JsBarcode("#bcSvg", "${sku}", { format: "CODE128", width: 2, height: 50, displayValue: true, fontSize: 13 });
+                        setTimeout(() => { window.print(); window.close(); }, 350);
+                    };
+                <\/script>
+            </body>
+            </html>
+        `);
+        win.document.close();
+    }
+</script>

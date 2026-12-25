@@ -1,5 +1,5 @@
 ﻿import 'dart:convert';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/auth_api_client.dart';
 
@@ -32,19 +32,36 @@ class UdyogThemeController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> applyFromJson(Map<String, dynamic> data) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (data['brandColor'] != null) {
+      await prefs.setString('udyog_brand_hex', data['brandColor'].toString());
+    }
+    if (data['defaultColorMode'] != null) {
+      await prefs.setString('udyog_color_mode', data['defaultColorMode'].toString());
+    }
+    final bizName = data['businessName'] ?? data['name'];
+    if (bizName != null) {
+      await prefs.setString('udyog_business_name', bizName.toString());
+    }
+    if (data['industryPreset'] != null) {
+      await prefs.setString('udyog_industry_preset', data['industryPreset'].toString());
+    }
+    if (data['itemLabel'] != null) {
+      await prefs.setString('udyog_item_label', data['itemLabel'].toString());
+    }
+    if (data['partyLabel'] != null) {
+      await prefs.setString('udyog_party_label', data['partyLabel'].toString());
+    }
+    await loadCachedTheme();
+  }
+
   Future<void> syncFromServer(UdyogApiClient api) async {
     try {
       final res = await api.getAuthorized('/api/mobile/theme');
       if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('udyog_brand_hex', data['brandColor'] ?? '#0f62fe');
-        await prefs.setString('udyog_color_mode', data['defaultColorMode'] ?? 'light');
-        await prefs.setString('udyog_business_name', data['businessName'] ?? 'Udyog');
-        await prefs.setString('udyog_industry_preset', data['industryPreset'] ?? 'Retail');
-        await prefs.setString('udyog_item_label', data['itemLabel'] ?? 'Item / Product');
-        await prefs.setString('udyog_party_label', data['partyLabel'] ?? 'Customer / Party');
-        await loadCachedTheme();
+        final data = Map<String, dynamic>.from(jsonDecode(res.body));
+        await applyFromJson(data);
       }
     } catch (_) {}
   }
@@ -73,4 +90,3 @@ class UdyogThemeController extends ChangeNotifier {
     return cleaned.length == 6 ? Color(int.parse('FF$cleaned', radix: 16)) : const Color(0xFF0F62FE);
   }
 }
-

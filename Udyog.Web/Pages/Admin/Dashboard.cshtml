@@ -39,11 +39,58 @@
     </div>
 </div>
 
-<!-- Admin Customization: Login Welcome & Logout Goodbye Popup Text -->
+<!-- Pending Subscription Upgrade Requests (UPI UTR Verification) -->
+@if (Model.PendingUpgrades.Any())
+{
+    <div class="card udyog-card border-primary mb-4">
+        <div class="card-header bg-primary-subtle text-primary fw-bold d-flex justify-content-between align-items-center">
+            <span>💎 Pending Plan Upgrade Requests (Verify UPI UTR)</span>
+            <span class="badge bg-primary">@Model.PendingUpgrades.Count Pending</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Business</th>
+                        <th>Requested Plan</th>
+                        <th>Amount</th>
+                        <th>UPI UTR / Ref #</th>
+                        <th>Submitted</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var upg in Model.PendingUpgrades)
+                    {
+                        <tr>
+                            <td class="fw-bold">@(upg.Business?.Name ?? $"Business #{upg.BusinessId}")</td>
+                            <td><span class="badge bg-primary">@upg.RequestedPlan</span></td>
+                            <td class="fw-semibold text-success">₹@upg.AmountPaid.ToString("N0")</td>
+                            <td><code class="fs-6">@upg.UtrReference</code></td>
+                            <td class="small text-muted">@upg.RequestedAt.ToLocalTime().ToString("dd MMM, hh:mm tt")</td>
+                            <td class="text-end">
+                                <form method="post" asp-page-handler="ApproveUpgrade" class="d-inline">
+                                    <input type="hidden" name="requestId" value="@upg.Id" />
+                                    <button type="submit" class="btn btn-success btn-sm px-3">✓ Approve &amp; Activate</button>
+                                </form>
+                                <form method="post" asp-page-handler="RejectUpgrade" class="d-inline">
+                                    <input type="hidden" name="requestId" value="@upg.Id" />
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">✕</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<!-- Admin Customization: Global Branding, SaaS UPI ID & Plan Pricing -->
 <div class="card udyog-card mb-4">
     <div class="card-header bg-body fw-bold d-flex justify-content-between align-items-center">
-        <span>Customize Login Welcome &amp; Logout Popup Messages</span>
-        <span class="badge bg-primary-subtle text-primary">Global App Branding</span>
+        <span>Global Branding, SaaS UPI Collection ID &amp; Plan Pricing</span>
+        <span class="badge bg-primary-subtle text-primary">Platform Settings</span>
     </div>
     <div class="card-body">
         <form method="post" asp-page-handler="SaveGreeting" class="row g-3">
@@ -59,8 +106,20 @@
                 <label class="form-label small fw-semibold">Logout Goodbye Message</label>
                 <input asp-for="GreetingSettings.LogoutMessage" class="form-control form-control-sm" required />
             </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Platform Collection UPI ID (For Upgrades)</label>
+                <input asp-for="GreetingSettings.PlatformUpiId" class="form-control form-control-sm" placeholder="udyog-saas@upi" required />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Pro Plan Monthly Price (₹)</label>
+                <input asp-for="GreetingSettings.ProMonthlyPrice" type="number" step="1" class="form-control form-control-sm" required />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Enterprise Plan Monthly Price (₹)</label>
+                <input asp-for="GreetingSettings.EnterpriseMonthlyPrice" type="number" step="1" class="form-control form-control-sm" required />
+            </div>
             <div class="col-12 text-end">
-                <button type="submit" class="btn btn-udyog-primary btn-sm px-4">Save Popup Messages</button>
+                <button type="submit" class="btn btn-udyog-primary btn-sm px-4">Save Platform Settings</button>
             </div>
         </form>
     </div>
@@ -85,6 +144,7 @@
         </div>
     </div>
 }
+
 <!-- Registered Businesses Table -->
 <div class="card udyog-card mb-4">
     <div class="card-header bg-body fw-bold">Registered Businesses &amp; Plan Control</div>

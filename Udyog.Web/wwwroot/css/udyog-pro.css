@@ -81,18 +81,22 @@ html, body {
 /* =========================================================
    2. CARDS, TABLES & BUTTONS
    ========================================================= */
-.btn-udyog-primary {
-    background-color: var(--udyog-primary);
-    border-color: var(--udyog-primary);
-    color: #ffffff;
+.btn-udyog-primary,
+.btn-udyog-primary:hover,
+.btn-udyog-primary:focus,
+.btn-udyog-primary:active,
+.btn-udyog-primary:disabled {
+    background-color: var(--udyog-primary, #0f62fe) !important;
+    border-color: var(--udyog-primary, #0f62fe) !important;
+    color: #ffffff !important;
     font-weight: 600;
     border-radius: 10px;
     transition: all 0.18s ease;
 }
 
 .btn-udyog-primary:hover {
-    filter: brightness(0.92);
-    color: #ffffff;
+    filter: brightness(0.90);
+    box-shadow: 0 4px 12px rgba(15, 98, 254, 0.28);
 }
 
 .udyog-card {
@@ -140,7 +144,7 @@ html, body {
 }
 
 /* =========================================================
-   4. LIGHT & DARK THEME CONTRAST
+   4. LIGHT & DARK THEME POLISH & CONTRAST
    ========================================================= */
 [data-bs-theme="light"] .card-header,
 [data-bs-theme="light"] .bg-body {
@@ -150,17 +154,28 @@ html, body {
 
 [data-bs-theme="dark"] body,
 [data-bs-theme="dark"] .bg-body-tertiary {
-    background-color: #080c14 !important;
+    background-color: #070b14 !important;
     color: #f1f5f9 !important;
 }
 
 [data-bs-theme="dark"] .bg-body,
 [data-bs-theme="dark"] .card,
-[data-bs-theme="dark"] .card-header,
 [data-bs-theme="dark"] .dropdown-menu {
-    background-color: #111827 !important;
+    background-color: #101726 !important;
     color: #f8fafc !important;
     border-color: #1e293b !important;
+}
+
+[data-bs-theme="dark"] .udyog-card {
+    border: 1px solid #1e293b !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45) !important;
+}
+
+[data-bs-theme="dark"] .card-header {
+    background-color: #141d2f !important;
+    color: #f8fafc !important;
+    border-bottom: 1px solid #1e293b !important;
 }
 
 [data-bs-theme="dark"] .dropdown-item {
@@ -170,6 +185,17 @@ html, body {
 [data-bs-theme="dark"] .dropdown-item:hover {
     background-color: #1e293b !important;
     color: #ffffff !important;
+}
+
+[data-bs-theme="dark"] .btn-outline-dark {
+    color: #f8fafc !important;
+    border-color: #64748b !important;
+    background-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+[data-bs-theme="dark"] .btn-outline-dark:hover {
+    background-color: #f8fafc !important;
+    color: #0f172a !important;
 }
 
 [data-bs-theme="dark"] .table {
@@ -188,20 +214,26 @@ html, body {
 
 [data-bs-theme="dark"] .table-light,
 [data-bs-theme="dark"] .table-light th {
-    background-color: #1e293b !important;
+    background-color: #182236 !important;
     color: #cbd5e1 !important;
     border-color: #334155 !important;
 }
 
 [data-bs-theme="dark"] .form-control,
 [data-bs-theme="dark"] .form-select {
-    background-color: #1e293b !important;
+    background-color: #182236 !important;
     color: #f8fafc !important;
     border-color: #334155 !important;
 }
 
+[data-bs-theme="dark"] .form-control:focus,
+[data-bs-theme="dark"] .form-select:focus {
+    border-color: #38bdf8 !important;
+    box-shadow: 0 0 0 0.2rem rgba(56, 189, 248, 0.2) !important;
+}
+
 [data-bs-theme="dark"] input:-webkit-autofill {
-    -webkit-box-shadow: 0 0 0 30px #1e293b inset !important;
+    -webkit-box-shadow: 0 0 0 30px #182236 inset !important;
     -webkit-text-fill-color: #f8fafc !important;
 }
 
@@ -212,7 +244,7 @@ html, body {
 
 /* Greeting Modal */
 [data-bs-theme="dark"] .modal-content {
-    background-color: #111827 !important;
+    background-color: #101726 !important;
     color: #f8fafc !important;
     border: 1px solid #334155 !important;
 }
@@ -258,6 +290,7 @@ html, body {
         font-size: 0.875rem;
     }
 }
+
 /* Make transparent logo always crisp & visible on dark sidebars and dark mode */
 img[src*="udyog-logo.png"] {
     background-color: #ffffff;

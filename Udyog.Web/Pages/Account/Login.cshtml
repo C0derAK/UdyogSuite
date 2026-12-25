@@ -11,13 +11,13 @@
             <!-- Left Executive Value Proposition -->
             <div class="col-lg-5">
                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 mb-3">
-                    🇮🇳 Built for Indian Retail, Wholesale &amp; Pharma
+                    🇮🇳 Built for Indian Retail, Wholesale, Agro &amp; Pharma
                 </span>
                 <h1 class="fw-bold display-6 mb-3">
                     Smart GST Billing &amp; <span class="text-primary">AI Sales Forecasting</span>
                 </h1>
                 <p class="text-muted mb-4">
-                    Everything you need to run your shop—from A4 &amp; thermal GST invoices with dynamic UPI QR codes to offline Android POS and custom ML sales predictions.
+                    Everything you need to run your shop or farm—from A4 &amp; thermal GST invoices with dynamic UPI QR codes to offline Android POS and custom ML sales predictions.
                 </p>
 
                 <div class="d-flex flex-column gap-3">
@@ -101,22 +101,67 @@
                             <form method="post" asp-page-handler="Register">
                                 <div class="row g-2 mb-2">
                                     <div class="col-md-6">
-                                        <label class="form-label fw-semibold small">Owner Full Name *</label>
+                                        <label class="form-label fw-semibold small">Primary Owner Name *</label>
                                         <input asp-for="FullName" class="form-control" placeholder="Rajesh Sharma" required />
                                     </div>
                                     <div class="col-md-6">
-                                        <label class="form-label fw-semibold small">Business / Shop Name *</label>
-                                        <input asp-for="BusinessName" class="form-control" placeholder="Sharma Traders" required />
+                                        <label class="form-label fw-semibold small">Business / Farm / Shop Name *</label>
+                                        <input asp-for="BusinessName" class="form-control" placeholder="Scoria Agro and Aqua Farm" required />
                                     </div>
+                                </div>
+
+                                <!-- Business Industry Type + Optional Manual Custom Type -->
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold small">Business Industry Type *</label>
+                                        <select asp-for="IndustryPreset" id="regIndustrySelect" class="form-select" onchange="onRegIndustryChange()">
+                                            @foreach (var opt in Udyog.Services.BusinessThemeService.IndustryOptions)
+                                            {
+                                                <option value="@opt.Key">@opt.Label</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold small">Custom Business Type (Optional)</label>
+                                        <input asp-for="CustomIndustryName" id="regCustomIndustry" class="form-control" placeholder="Or type custom business type..." />
+                                    </div>
+                                </div>
+
+                                <!-- Dynamic Co-Owners / Partners -->
+                                <div class="mb-2">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <label class="form-label fw-semibold small mb-0">Additional Owners / Partners (Optional)</label>
+                                        <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="addCoOwner()">+ Add Owner</button>
+                                    </div>
+                                    <div id="coOwnersContainer" class="d-flex flex-column gap-1"></div>
                                 </div>
 
                                 <div class="row g-2 mb-2">
                                     <div class="col-md-6">
-                                        <label class="form-label fw-semibold small">GSTIN (Optional)</label>
-                                        <input asp-for="GSTIN" class="form-control text-uppercase" maxlength="15" placeholder="29AABCU9603R1ZM" />
+                                        <label class="form-label fw-semibold small">Business Mobile No *</label>
+                                        <input asp-for="Phone" type="tel" class="form-control" placeholder="+91 9876543210" required />
                                     </div>
                                     <div class="col-md-6">
-                                        <label class="form-label fw-semibold small">Home State / UT (All 36) *</label>
+                                        <label class="form-label fw-semibold small">GSTIN (Optional)</label>
+                                        <input asp-for="GSTIN" class="form-control text-uppercase" maxlength="15" placeholder="10ABTCS1616F1ZK" />
+                                    </div>
+                                </div>
+
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small">Country *</label>
+                                        <input asp-for="Country" list="countryList" class="form-control" value="India" placeholder="India or Custom" required />
+                                        <datalist id="countryList">
+                                            <option value="India" />
+                                            <option value="Nepal" />
+                                            <option value="Bangladesh" />
+                                            <option value="Bhutan" />
+                                            <option value="Sri Lanka" />
+                                            <option value="United Arab Emirates" />
+                                        </datalist>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small">State / UT (All 36) *</label>
                                         <select asp-for="StateCode" class="form-select">
                                             @foreach (var st in Udyog.Services.GstStatesHelper.AllStates)
                                             {
@@ -124,23 +169,34 @@
                                             }
                                         </select>
                                     </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small">City / Town / Village *</label>
+                                        <input asp-for="CityTownVillage" class="form-control" placeholder="Enter City/Town/Village" required />
+                                    </div>
                                 </div>
 
-                                <div class="mb-2">
-                                    <label class="form-label fw-semibold small">Merchant UPI ID (for QR Invoices)</label>
-                                    <input asp-for="UpiId" class="form-control" placeholder="yourshop@upi" />
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-7">
+                                        <label class="form-label fw-semibold small">Street / Landmark Address</label>
+                                        <input asp-for="Address" class="form-control" placeholder="Plot / Road / Village Area" />
+                                    </div>
+                                    <div class="col-md-5">
+                                        <label class="form-label fw-semibold small">Merchant UPI ID (QR)</label>
+                                        <input asp-for="UpiId" class="form-control" placeholder="yourshop@upi" />
+                                    </div>
                                 </div>
 
-                                <div class="mb-2">
-                                    <label class="form-label fw-semibold small">Email Address *</label>
-                                    <input asp-for="RegisterEmail" type="email" class="form-control" placeholder="owner@shop.com" required />
-                                </div>
-
-                                <div class="mb-3">
-                                    <label class="form-label fw-semibold small">Create Password *</label>
-                                    <div class="input-group">
-                                        <input asp-for="RegisterPassword" id="regPwd" type="password" class="form-control" minlength="6" placeholder="Min 6 characters" required />
-                                        <button class="btn btn-outline-secondary" type="button" onclick="togglePwd('regPwd', this)">Show</button>
+                                <div class="row g-2 mb-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold small">Email Address *</label>
+                                        <input asp-for="RegisterEmail" type="email" class="form-control" placeholder="owner@shop.com" required />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold small">Create Password *</label>
+                                        <div class="input-group">
+                                            <input asp-for="RegisterPassword" id="regPwd" type="password" class="form-control" minlength="6" placeholder="Min 6 characters" required />
+                                            <button class="btn btn-outline-secondary" type="button" onclick="togglePwd('regPwd', this)">Show</button>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -161,5 +217,27 @@
         const el = document.getElementById(id);
         el.type = el.type === "password" ? "text" : "password";
         btn.innerText = el.type === "password" ? "Show" : "Hide";
+    }
+
+    function onRegIndustryChange() {
+        const sel = document.getElementById('regIndustrySelect');
+        const customInput = document.getElementById('regCustomIndustry');
+        if (sel.value === 'Custom') {
+            customInput.focus();
+            customInput.placeholder = "Enter your custom business type *";
+        } else {
+            customInput.placeholder = "Or type custom business type...";
+        }
+    }
+
+    function addCoOwner() {
+        const container = document.getElementById('coOwnersContainer');
+        const row = document.createElement('div');
+        row.className = 'input-group input-group-sm';
+        row.innerHTML = `
+            <input name="CoOwnersList" class="form-control" placeholder="Co-Owner / Partner Full Name" />
+            <button type="button" class="btn btn-outline-danger" onclick="this.parentElement.remove()">✕</button>
+        `;
+        container.appendChild(row);
     }
 </script>
