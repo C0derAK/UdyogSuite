@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 using Udyog.Data;
 using Udyog.Models;
 
@@ -19,11 +20,13 @@ public class DashboardModel : PageModel
     public int TotalInvoices { get; set; }
     public decimal PlatformGmv { get; set; }
     public double ModelsStorageMb { get; set; }
+    public int CurrentUserId { get; set; }
 
     public List<BusinessRow> Businesses { get; set; } = new();
     public List<ModelRow> AllModels { get; set; } = new();
     public List<PasswordResetRequest> PendingResets { get; set; } = new();
     public List<PlanUpgradeRequest> PendingUpgrades { get; set; } = new();
+    public List<AppUser> SuperAdmins { get; set; } = new();
 
     [BindProperty] public PlatformSetting GreetingSettings { get; set; } = new();
     [BindProperty] public IFormFile? CustomQrFile { get; set; }
@@ -64,6 +67,9 @@ public class DashboardModel : PageModel
 
     public async Task OnGetAsync()
     {
+        int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int uid);
+        CurrentUserId = uid;
+
         TotalBusinesses = await _db.Businesses.CountAsync();
         TotalUsers = await _db.Users.CountAsync();
         TotalInvoices = await _db.Invoices.CountAsync();
@@ -80,6 +86,11 @@ public class DashboardModel : PageModel
         var usersList = await _db.Users.ToListAsync();
         var itemsList = await _db.Items.Select(i => new { i.BusinessId }).ToListAsync();
         var invoicesList = await _db.Invoices.Select(i => new { i.BusinessId, i.GrandTotal }).ToListAsync();
+
+        SuperAdmins = usersList
+            .Where(u => u.Role == "SuperAdmin")
+            .OrderBy(u => u.Id)
+            .ToList();
 
         AllModels = await _db.AiModels
             .Select(m => new ModelRow
@@ -134,6 +145,58 @@ public class DashboardModel : PageModel
             .Where(r => r.Status == "Pending")
             .OrderByDescending(r => r.RequestedAt)
             .ToListAsync();
+    }
+
+    public async Task<IActionResult> OnPostCreateSuperAdminAsync(string fullName, string email, string password)
+    {
+        var normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(normalized) || string.IsNullOrWhiteSpace(password) || password.Length < 6)
+        {
+            StatusMessage = "Enter full name, valid email, and a password of at least 6 characters.";
+            return RedirectToPage();
+        }
+
+        if (await _db.Users.AnyAsync(u => u.Email.ToLower() == normalized))
+        {
+            StatusMessage = "An account with this email already exists.";
+            return RedirectToPage();
+        }
+
+        int defaultBizId = await _db.Businesses.Select(b => b.Id).FirstAsync();
+        var hasher = new PasswordHasher<AppUser>();
+        var admin = new AppUser
+        {
+            BusinessId = defaultBizId,
+            FullName = fullName.Trim(),
+            Email = normalized,
+            Role = "SuperAdmin",
+            IsActive = true
+        };
+        admin.PasswordHash = hasher.HashPassword(admin, password);
+
+        _db.Users.Add(admin);
+        await _db.SaveChangesAsync();
+        StatusMessage = $"Created new Super Admin account for {admin.FullName} ({admin.Email}).";
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostToggleSuperAdminAsync(int adminId)
+    {
+        int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int currentUid);
+        if (adminId == currentUid)
+        {
+            StatusMessage = "You cannot disable your own currently logged-in Super Admin account.";
+            return RedirectToPage();
+        }
+
+        var admin = await _db.Users.FirstOrDefaultAsync(u => u.Id == adminId && u.Role == "SuperAdmin");
+        if (admin != null)
+        {
+            admin.IsActive = !admin.IsActive;
+            await _db.SaveChangesAsync();
+            StatusMessage = $"Super Admin '{admin.FullName}' is now {(admin.IsActive ? "Active" : "Disabled")}.";
+        }
+        return RedirectToPage();
     }
 
     public async Task<IActionResult> OnPostSaveGreetingAsync(bool clearCustomQr = false)

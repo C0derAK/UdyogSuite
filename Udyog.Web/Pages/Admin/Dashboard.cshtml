@@ -148,6 +148,74 @@
     </div>
 </div>
 
+<!-- Platform Super Admins Management -->
+<div class="card udyog-card mb-4">
+    <div class="card-header bg-body fw-bold d-flex justify-content-between align-items-center">
+        <span>🛡️ Platform Super Admins (Add or Manage Co-Admins)</span>
+        <span class="badge bg-warning-subtle text-warning">@Model.SuperAdmins.Count Admin(s)</span>
+    </div>
+    <div class="card-body">
+        <form method="post" asp-page-handler="CreateSuperAdmin" class="row g-2 mb-3">
+            <div class="col-md-3">
+                <input type="text" name="fullName" class="form-control form-control-sm" placeholder="Co-Admin Full Name *" required />
+            </div>
+            <div class="col-md-4">
+                <input type="email" name="email" class="form-control form-control-sm" placeholder="admin2@udyog.com *" required />
+            </div>
+            <div class="col-md-3">
+                <input type="password" name="password" class="form-control form-control-sm" minlength="6" placeholder="Password (min 6 chars) *" required />
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-udyog-primary btn-sm w-100">+ Add Super Admin</button>
+            </div>
+        </form>
+
+        <div class="table-responsive">
+            <table class="table table-sm table-bordered align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Status</th>
+                        <th class="text-end">Access</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var sa in Model.SuperAdmins)
+                    {
+                        <tr>
+                            <td class="fw-semibold">
+                                @sa.FullName
+                                @if (sa.Id == Model.CurrentUserId)
+                                {
+                                    <span class="badge bg-primary-subtle text-primary ms-1">You</span>
+                                }
+                            </td>
+                            <td class="small">@sa.Email</td>
+                            <td>
+                                <span class="badge @(sa.IsActive ? "bg-success-subtle text-success" : "bg-danger-subtle text-danger")">
+                                    @(sa.IsActive ? "Active" : "Disabled")
+                                </span>
+                            </td>
+                            <td class="text-end">
+                                @if (sa.Id != Model.CurrentUserId)
+                                {
+                                    <form method="post" asp-page-handler="ToggleSuperAdmin" class="d-inline">
+                                        <input type="hidden" name="adminId" value="@sa.Id" />
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm py-0">
+                                            @(sa.IsActive ? "Disable" : "Enable")
+                                        </button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
 <!-- Pending Password Reset Tickets -->
 @if (Model.PendingResets.Any())
 {

@@ -349,6 +349,9 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
   }) {
     String digits = phone.replaceAll(RegExp(r'\D'), '');
     if (digits.length == 10) digits = '91$digits';
+    if (digits.length == 14 && digits.startsWith('9191')) {
+      digits = digits.substring(2);
+    }
     final phoneCtrl = TextEditingController(text: digits);
 
     final buffer = StringBuffer()
@@ -422,12 +425,16 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
                 Expanded(
                   child: FilledButton.icon(
                     onPressed: () async {
-                      final cleanPhone = phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
-                      final encoded = Uri.encodeComponent(msgCtrl.text);
-                      const base = 'https://wa.me';
-                      final uri = Uri.parse(cleanPhone.isNotEmpty
-                          ? '$base$cleanPhone?text=$encoded'
-                          : '$base?text=$encoded');
+                      String cleanPhone = phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
+                      if (cleanPhone.length == 10) cleanPhone = '91$cleanPhone';
+                      if (cleanPhone.length == 14 && cleanPhone.startsWith('9191')) {
+                        cleanPhone = cleanPhone.substring(2);
+                      }
+                      final uri = Uri.https(
+                        'wa.me',
+                        cleanPhone.isNotEmpty ? '/$cleanPhone' : '/',
+                        {'text': msgCtrl.text},
+                      );
                       await launchUrl(uri, mode: LaunchMode.externalApplication);
                     },
                     icon: const Icon(Icons.send),
