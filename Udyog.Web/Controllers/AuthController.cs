@@ -52,8 +52,16 @@ public class AuthController : ControllerBase
         if (user == null || _hasher.VerifyHashedPassword(user, user.PasswordHash, req.Password) == PasswordVerificationResult.Failed)
             return Unauthorized(new { message = "Invalid email or password." });
 
-        if (!user.IsActive || (user.Business?.IsSuspended == true && user.Role != "SuperAdmin"))
-            return StatusCode(403, new { message = "Account or business workspace is suspended." });
+        if (!user.IsActive)
+            return StatusCode(403, new { message = "Your user login has been disabled by your administrator." });
+
+        if (user.Business?.IsSuspended == true && user.Role != "SuperAdmin")
+        {
+            string reason = string.IsNullOrWhiteSpace(user.Business.SuspensionReason)
+                ? "Your business workspace is temporarily suspended. Please contact Udyog Support."
+                : $"Workspace Suspended: {user.Business.SuspensionReason}";
+            return StatusCode(403, new { message = reason });
+        }
 
         var (token, expiresAt) = BuildJwtToken(user);
 
@@ -192,7 +200,6 @@ public class AuthController : ControllerBase
             new("BusinessId", user.BusinessId.ToString())
         };
 
-        // 30-day trusted device token lifetime
         var expires = DateTime.UtcNow.AddDays(30);
         var token = new JwtSecurityToken(
             issuer: _config["Jwt:Issuer"],

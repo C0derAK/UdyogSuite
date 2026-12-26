@@ -41,6 +41,8 @@ public class DashboardModel : PageModel
         public string OwnerEmail { get; set; } = string.Empty;
         public string PlanName { get; set; } = "Free";
         public bool IsSuspended { get; set; }
+        public string? SuspensionReason { get; set; }
+        public bool HasSuperAdmin { get; set; }
         public bool AllowPosBilling { get; set; }
         public bool AllowAiForecast { get; set; }
         public bool AllowKhata { get; set; }
@@ -121,6 +123,8 @@ public class DashboardModel : PageModel
                 GSTIN = b.GSTIN,
                 PlanName = b.PlanName,
                 IsSuspended = b.IsSuspended,
+                SuspensionReason = b.SuspensionReason,
+                HasSuperAdmin = usersList.Any(u => u.BusinessId == b.Id && u.Role == "SuperAdmin"),
                 AllowPosBilling = b.AllowPosBilling,
                 AllowAiForecast = b.AllowAiForecast,
                 AllowKhata = b.AllowKhata,
@@ -292,15 +296,75 @@ public class DashboardModel : PageModel
         return RedirectToPage();
     }
 
-    public async Task<IActionResult> OnPostToggleSuspendAsync(int businessId)
+    public async Task<IActionResult> OnPostSuspendBusinessAsync(int businessId, string? suspensionReason)
     {
         var biz = await _db.Businesses.FindAsync(businessId);
         if (biz != null)
         {
-            biz.IsSuspended = !biz.IsSuspended;
+            biz.IsSuspended = true;
+            biz.SuspensionReason = string.IsNullOrWhiteSpace(suspensionReason)
+                ? "Subscription renewal pending or administrative hold."
+                : suspensionReason.Trim();
             await _db.SaveChangesAsync();
-            StatusMessage = $"{biz.Name} is now {(biz.IsSuspended ? "Suspended" : "Active")}.";
+            StatusMessage = $"Suspended '{biz.Name}' with notice: \"{biz.SuspensionReason}\"";
         }
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostActivateBusinessAsync(int businessId)
+    {
+        var biz = await _db.Businesses.FindAsync(businessId);
+        if (biz != null)
+        {
+            biz.IsSuspended = false;
+            biz.SuspensionReason = null;
+            await _db.SaveChangesAsync();
+            StatusMessage = $"Activated workspace '{biz.Name}'.";
+        }
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostDeleteBusinessAsync(int businessId)
+    {
+        var biz = await _db.Businesses.FindAsync(businessId);
+        if (biz == null) return RedirectToPage();
+
+        bool hasSuperAdmin = await _db.Users.AnyAsync(u => u.BusinessId == businessId && u.Role == "SuperAdmin");
+        if (hasSuperAdmin)
+        {
+            StatusMessage = $"Cannot delete '{biz.Name}' because it is linked to a Super Admin account.";
+            return RedirectToPage();
+        }
+
+        await using var tx = await _db.Database.BeginTransactionAsync();
+
+        var invIds = await _db.Invoices.Where(i => i.BusinessId == businessId).Select(i => i.Id).ToListAsync();
+        if (invIds.Any())
+        {
+            _db.InvoiceItems.RemoveRange(await _db.InvoiceItems.Where(li => invIds.Contains(li.InvoiceId)).ToListAsync());
+            _db.Invoices.RemoveRange(await _db.Invoices.Where(i => i.BusinessId == businessId).ToListAsync());
+        }
+
+        var purIds = await _db.PurchaseInvoices.Where(p => p.BusinessId == businessId).Select(p => p.Id).ToListAsync();
+        if (purIds.Any())
+        {
+            _db.PurchaseItems.RemoveRange(await _db.PurchaseItems.Where(pi => purIds.Contains(pi.PurchaseInvoiceId)).ToListAsync());
+            _db.PurchaseInvoices.RemoveRange(await _db.PurchaseInvoices.Where(p => p.BusinessId == businessId).ToListAsync());
+        }
+
+        _db.KhataPayments.RemoveRange(await _db.KhataPayments.Where(k => k.BusinessId == businessId).ToListAsync());
+        _db.Expenses.RemoveRange(await _db.Expenses.Where(e => e.BusinessId == businessId).ToListAsync());
+        _db.Items.RemoveRange(await _db.Items.Where(i => i.BusinessId == businessId).ToListAsync());
+        _db.Parties.RemoveRange(await _db.Parties.Where(p => p.BusinessId == businessId).ToListAsync());
+        _db.AiModels.RemoveRange(await _db.AiModels.Where(m => m.BusinessId == businessId).ToListAsync());
+        _db.PlanUpgradeRequests.RemoveRange(await _db.PlanUpgradeRequests.Where(r => r.BusinessId == businessId).ToListAsync());
+        _db.Users.RemoveRange(await _db.Users.Where(u => u.BusinessId == businessId).ToListAsync());
+        _db.Businesses.Remove(biz);
+
+        await _db.SaveChangesAsync();
+        await tx.CommitAsync();
+
+        StatusMessage = $"Permanently deleted test company '{biz.Name}' and all associated records.";
         return RedirectToPage();
     }
 

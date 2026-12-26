@@ -79,6 +79,9 @@ public class BillingService
             var item = await _db.Items.FirstAsync(i => i.Id == line.ItemId && i.BusinessId == draft.BusinessId);
             line.ItemName = item.Name;
 
+            if (docType == "TaxInvoice" && item.StockQty < line.Qty)
+                throw new InvalidOperationException($"Insufficient stock for '{item.Name}'. Available: {item.StockQty} {item.Unit}, Requested: {line.Qty} {item.Unit}.");
+
             decimal grossBeforeDiscount = line.Qty * line.Rate;
             decimal discountAmt = Math.Round(grossBeforeDiscount * (Math.Clamp(line.DiscountPercent, 0, 100) / 100m), 2);
             decimal gross = Math.Max(0, grossBeforeDiscount - discountAmt);

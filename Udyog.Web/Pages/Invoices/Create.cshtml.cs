@@ -80,7 +80,11 @@ public class CreateModel : PageModel
     {
         await OnGetAsync();
         var validLines = Lines.Where(l => l.ItemId > 0 && l.Qty > 0).ToList();
-        if (!validLines.Any()) return Page();
+        if (!validLines.Any())
+        {
+            StatusMessage = "Please add at least one item with a valid quantity.";
+            return Page();
+        }
 
         var draft = new Invoice
         {
@@ -102,20 +106,37 @@ public class CreateModel : PageModel
             }).ToList()
         };
 
-        SavedInvoice = await _billing.CreateSaleInvoiceAsync(draft);
-        SavedInvoice.Party = Parties.FirstOrDefault(p => p.Id == SavedInvoice.PartyId);
-        UpiQrBase64 = _billing.GenerateUpiQrBase64(CurrentBusiness, SavedInvoice);
+        try
+        {
+            SavedInvoice = await _billing.CreateSaleInvoiceAsync(draft);
+            SavedInvoice.Party = Parties.FirstOrDefault(p => p.Id == SavedInvoice.PartyId);
+            UpiQrBase64 = _billing.GenerateUpiQrBase64(CurrentBusiness, SavedInvoice);
+            StatusMessage = null;
+        }
+        catch (InvalidOperationException ex)
+        {
+            SavedInvoice = null;
+            StatusMessage = ex.Message;
+        }
+
         return Page();
     }
 
     public async Task<IActionResult> OnPostConvertEstimateAsync(int estimateId)
     {
         int bizId = _tenant.GetCurrentBusinessId();
-        var converted = await _billing.ConvertEstimateToInvoiceAsync(estimateId, bizId);
-        if (converted != null)
+        try
         {
-            StatusMessage = $"Converted Quotation into Tax Invoice {converted.InvoiceNumber}.";
-            return RedirectToPage(new { id = converted.Id });
+            var converted = await _billing.ConvertEstimateToInvoiceAsync(estimateId, bizId);
+            if (converted != null)
+            {
+                StatusMessage = $"Converted Quotation into Tax Invoice {converted.InvoiceNumber}.";
+                return RedirectToPage(new { id = converted.Id });
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            StatusMessage = ex.Message;
         }
         return RedirectToPage();
     }

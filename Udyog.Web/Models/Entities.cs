@@ -21,6 +21,7 @@ public class Business
     public int NextInvoiceNumber { get; set; } = 1;
     public string PlanName { get; set; } = "Free";
     public bool IsSuspended { get; set; } = false;
+    public string? SuspensionReason { get; set; }
 
     // Super Admin Per-Business Feature Switches (Start / Stop Features)
     public bool AllowPosBilling { get; set; } = true;

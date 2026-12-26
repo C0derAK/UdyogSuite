@@ -73,9 +73,17 @@ public class LoginModel : PageModel
             return Page();
         }
 
-        if (!user.IsActive || (user.Business?.IsSuspended == true && user.Role != "SuperAdmin"))
+        if (!user.IsActive)
         {
-            ErrorMessage = "Your account or business workspace is suspended. Contact Udyog Support.";
+            ErrorMessage = "Your user login has been disabled by your administrator.";
+            return Page();
+        }
+
+        if (user.Business?.IsSuspended == true && user.Role != "SuperAdmin")
+        {
+            ErrorMessage = string.IsNullOrWhiteSpace(user.Business.SuspensionReason)
+                ? "Your business workspace is currently suspended. Contact Udyog Support."
+                : $"Workspace Suspended: {user.Business.SuspensionReason}";
             return Page();
         }
 
@@ -112,7 +120,6 @@ public class LoginModel : PageModel
         var allOwners = new List<string> { FullName.Trim() };
         allOwners.AddRange(CoOwnersList.Where(o => !string.IsNullOrWhiteSpace(o)).Select(o => o.Trim()));
 
-        // If user entered a custom business type manually, automatically set IndustryPreset = "Custom"
         bool hasManualCustom = !string.IsNullOrWhiteSpace(CustomIndustryName);
         string resolvedPreset = hasManualCustom
             ? "Custom"

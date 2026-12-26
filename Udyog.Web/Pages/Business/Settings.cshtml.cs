@@ -24,6 +24,21 @@ public class SettingsModel : PageModel
         _exporter = exporter;
     }
 
+    public static readonly List<(string Code, string Label)> UnitOptions = new()
+    {
+        ("PCS", "PCS (Pieces)"),
+        ("KG",  "KG (Kilogram)"),
+        ("GM",  "GM (Gram)"),
+        ("LTR", "LTR (Litre)"),
+        ("ML",  "ML (Millilitre)"),
+        ("BAG", "BAG (Bag / Sack)"),
+        ("BOX", "BOX (Box / Case)"),
+        ("QTL", "QTL (Quintal)"),
+        ("TON", "TON (Metric Ton)"),
+        ("DOZ", "DOZ (Dozen)"),
+        ("MTR", "MTR (Meter)")
+    };
+
     [BindProperty] public Models.Business Biz { get; set; } = new();
     [BindProperty] public Item NewItem { get; set; } = new();
     [BindProperty] public Party NewParty { get; set; } = new();
@@ -160,16 +175,18 @@ public class SettingsModel : PageModel
         }
 
         NewItem.BusinessId = bizId;
+        NewItem.Name = NewItem.Name.Trim();
+        NewItem.Unit = string.IsNullOrWhiteSpace(NewItem.Unit) ? "PCS" : NewItem.Unit.Trim().ToUpperInvariant();
         NewItem.SkuBarcode = string.IsNullOrWhiteSpace(NewItem.SkuBarcode) ? null : NewItem.SkuBarcode.Trim();
         NewItem.BatchNumber = string.IsNullOrWhiteSpace(NewItem.BatchNumber) ? null : NewItem.BatchNumber.Trim();
         if (string.IsNullOrWhiteSpace(NewItem.HsnSac)) NewItem.HsnSac = "8471";
         _db.Items.Add(NewItem);
         await _db.SaveChangesAsync();
-        StatusMessage = $"Added '{NewItem.Name}' to catalog.";
+        StatusMessage = $"Added '{NewItem.Name}' ({NewItem.StockQty} {NewItem.Unit}) to catalog.";
         return RedirectToPage();
     }
 
-    public async Task<IActionResult> OnPostUpdateItemAsync(int id, decimal salePrice, decimal stockQty, decimal taxRate, string? skuBarcode, string? batchNumber, DateTime? expiryDate)
+    public async Task<IActionResult> OnPostUpdateItemAsync(int id, decimal salePrice, decimal stockQty, decimal taxRate, string? unit, string? skuBarcode, string? batchNumber, DateTime? expiryDate)
     {
         int bizId = _tenant.GetCurrentBusinessId();
         var item = await _db.Items.FirstOrDefaultAsync(i => i.Id == id && i.BusinessId == bizId);
@@ -178,11 +195,12 @@ public class SettingsModel : PageModel
             item.SalePrice = salePrice;
             item.StockQty = stockQty;
             item.TaxRate = taxRate;
+            if (!string.IsNullOrWhiteSpace(unit)) item.Unit = unit.Trim().ToUpperInvariant();
             item.SkuBarcode = string.IsNullOrWhiteSpace(skuBarcode) ? null : skuBarcode.Trim();
             item.BatchNumber = string.IsNullOrWhiteSpace(batchNumber) ? null : batchNumber.Trim();
             item.ExpiryDate = expiryDate;
             await _db.SaveChangesAsync();
-            StatusMessage = $"Updated '{item.Name}'.";
+            StatusMessage = $"Updated '{item.Name}' ({item.StockQty} {item.Unit}).";
         }
         return RedirectToPage();
     }
@@ -202,13 +220,23 @@ public class SettingsModel : PageModel
 
     public async Task<IActionResult> OnPostAddPartyAsync()
     {
+        if (string.IsNullOrWhiteSpace(NewParty.Name))
+        {
+            StatusMessage = "Party name is required.";
+            return RedirectToPage();
+        }
+
         NewParty.BusinessId = _tenant.GetCurrentBusinessId();
+        NewParty.Name = NewParty.Name.Trim();
+        NewParty.Phone = NewParty.Phone?.Trim() ?? string.Empty;
         NewParty.GSTIN = string.IsNullOrWhiteSpace(NewParty.GSTIN) ? null : NewParty.GSTIN.Trim().ToUpperInvariant();
         NewParty.Email = string.IsNullOrWhiteSpace(NewParty.Email) ? null : NewParty.Email.Trim();
         NewParty.CityTownVillage = string.IsNullOrWhiteSpace(NewParty.CityTownVillage) ? null : NewParty.CityTownVillage.Trim();
         NewParty.Address = string.IsNullOrWhiteSpace(NewParty.Address) ? null : NewParty.Address.Trim();
         NewParty.BankDetailsOrUpi = string.IsNullOrWhiteSpace(NewParty.BankDetailsOrUpi) ? null : NewParty.BankDetailsOrUpi.Trim();
+        if (string.IsNullOrWhiteSpace(NewParty.StateCode)) NewParty.StateCode = "29";
         NewParty.CurrentBalance = NewParty.OpeningBalance;
+
         _db.Parties.Add(NewParty);
         await _db.SaveChangesAsync();
         StatusMessage = $"Added '{NewParty.Name}'.";

@@ -90,20 +90,55 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
     }).toList();
   }
 
-  void _addToCart(Map<String, dynamic> item) {
+  void _showStockLimitWarning(Map<String, dynamic> item) {
+    final available = ((item['stockQty'] ?? 0) as num).toDouble();
+    final unit = (item['unit'] ?? 'PCS').toString();
+    final name = (item['name'] ?? 'Item').toString();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: Colors.red.shade700,
+        content: Text(
+          available <= 0
+              ? "'$name' is out of stock (0 $unit available)."
+              : "Insufficient stock for '$name'. Only ${available.toStringAsFixed(available % 1 == 0 ? 0 : 2)} $unit available.",
+        ),
+      ),
+    );
+  }
+
+  bool _canSetCartQty(Map<String, dynamic> item, int targetQty) {
+    if (_docType != 'TaxInvoice') return true;
+    final available = ((item['stockQty'] ?? 0) as num).toDouble();
+    if (targetQty > available) {
+      _showStockLimitWarning(item);
+      return false;
+    }
+    return true;
+  }
+
+  bool _addToCart(Map<String, dynamic> item) {
+    final i = _cart.indexWhere((c) => c['id'] == item['id']);
+    final nextQty = i >= 0 ? (_cart[i]['qty'] as int) + 1 : 1;
+    if (!_canSetCartQty(item, nextQty)) return false;
+
     setState(() {
-      final i = _cart.indexWhere((c) => c['id'] == item['id']);
       if (i >= 0) {
-        _cart[i]['qty']++;
+        _cart[i]['qty'] = nextQty;
       } else {
         _cart.add({...item, 'qty': 1});
       }
     });
+    return true;
   }
 
   void _updateCartQty(int index, int delta) {
+    final next = (_cart[index]['qty'] as int) + delta;
+    if (next > 0 && delta > 0 && !_canSetCartQty(_cart[index], next)) {
+      return;
+    }
     setState(() {
-      final next = (_cart[index]['qty'] as int) + delta;
       if (next <= 0) {
         _cart.removeAt(index);
       } else {
@@ -149,8 +184,8 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
                         (it['name'] ?? '').toString().toLowerCase().contains(code)).firstOrNull;
 
                     if (match != null) {
-                      _addToCart(match);
-                      if (mounted) {
+                      final added = _addToCart(match);
+                      if (added && mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(content: Text('Added "${match['name']}" to cart!')),
                         );
@@ -448,7 +483,6 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
       ),
     );
   }
-
   void _openCheckoutSheet() {
     if (_cart.isEmpty) return;
     final paidCtrl = TextEditingController(text: _cartTotal.toStringAsFixed(2));
@@ -484,7 +518,10 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
                   DropdownMenuItem(value: 'Estimate', child: Text('Quotation / Estimate (No Stock)')),
                   DropdownMenuItem(value: 'CreditNote', child: Text('Credit Note / Sales Return')),
                 ],
-                onChanged: (v) => setModalState(() => _docType = v ?? 'TaxInvoice'),
+                onChanged: (v) {
+                  setModalState(() => _docType = v ?? 'TaxInvoice');
+                  setState(() {});
+                },
               ),
               const SizedBox(height: 8),
               ConstrainedBox(
@@ -494,13 +531,16 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
                   itemCount: _cart.length,
                   itemBuilder: (_, idx) {
                     final c = _cart[idx];
+                    final available = ((c['stockQty'] ?? 0) as num).toDouble();
+                    final qty = c['qty'] as int;
+                    final atStockMax = _docType == 'TaxInvoice' && (qty + 1) > available;
                     final lineGross = (c['salePrice'] as num).toDouble() *
-                        (c['qty'] as int) *
+                        qty *
                         (1 + (c['taxRate'] as num).toDouble() / 100);
                     return ListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(c['name'] ?? '', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                      subtitle: Text('\u20B9${lineGross.toStringAsFixed(2)} (incl. ${c['taxRate']}% GST)'),
+                      subtitle: Text('\u20B9${lineGross.toStringAsFixed(2)} (incl. ${c['taxRate']}% GST) • Stock: ${available.toStringAsFixed(available % 1 == 0 ? 0 : 2)} ${c['unit'] ?? 'PCS'}'),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -513,9 +553,9 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
                               if (_cart.isEmpty) Navigator.pop(ctx);
                             },
                           ),
-                          Text('${c['qty']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                          Text('$qty', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                           IconButton(
-                            icon: const Icon(Icons.add_circle_outline),
+                            icon: Icon(Icons.add_circle_outline, color: atStockMax ? Colors.grey : null),
                             onPressed: () {
                               _updateCartQty(idx, 1);
                               setModalState(() {});
@@ -542,6 +582,15 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
               const SizedBox(height: 12),
               FilledButton.icon(
                 onPressed: () async {
+                  if (_docType == 'TaxInvoice') {
+                    for (final c in _cart) {
+                      final avail = ((c['stockQty'] ?? 0) as num).toDouble();
+                      if ((c['qty'] as int) > avail) {
+                        _showStockLimitWarning(c);
+                        return;
+                      }
+                    }
+                  }
                   Navigator.pop(ctx);
                   final paid = _docType == 'Estimate' ? 0.0 : (double.tryParse(paidCtrl.text) ?? _cartTotal);
                   await _saveBillOffline(amountPaid: paid);
@@ -832,13 +881,18 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
                   separatorBuilder: (context, index) => const Divider(height: 1),
                   itemBuilder: (_, idx) {
                     final item = items[idx];
+                    final available = ((item['stockQty'] ?? 0) as num).toDouble();
+                    final unit = (item['unit'] ?? 'PCS').toString();
                     final inCartIdx = _cart.indexWhere((c) => c['id'] == item['id']);
                     final inCartQty = inCartIdx >= 0 ? (_cart[inCartIdx]['qty'] as int) : 0;
+                    final outOfStock = _docType == 'TaxInvoice' && available <= 0;
+                    final atStockMax = _docType == 'TaxInvoice' && (inCartQty + 1) > available;
 
                     return ListTile(
                       title: Text(item['name'] ?? '', style: const TextStyle(fontWeight: FontWeight.w600)),
                       subtitle: Text(
-                        '\u20B9${item['salePrice']} \u2022 GST ${item['taxRate']}% \u2022 Stock: ${item['stockQty']}',
+                        '\u20B9${item['salePrice']} \u2022 GST ${item['taxRate']}% \u2022 Stock: ${available.toStringAsFixed(available % 1 == 0 ? 0 : 2)} $unit',
+                        style: TextStyle(color: outOfStock ? Colors.red : null),
                       ),
                       trailing: inCartQty > 0
                           ? Row(
@@ -850,14 +904,14 @@ class _UdyogHomeScreenState extends State<UdyogHomeScreen> {
                                 ),
                                 Text('$inCartQty', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                                 IconButton(
-                                  icon: const Icon(Icons.add_circle_outline),
+                                  icon: Icon(Icons.add_circle_outline, color: atStockMax ? Colors.grey : null),
                                   onPressed: () => _updateCartQty(inCartIdx, 1),
                                 ),
                               ],
                             )
                           : FilledButton(
-                              onPressed: () => _addToCart(item),
-                              child: const Text('+ Add'),
+                              onPressed: outOfStock ? null : () => _addToCart(item),
+                              child: Text(outOfStock ? 'Out of Stock' : '+ Add'),
                             ),
                     );
                   },

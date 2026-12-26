@@ -283,17 +283,26 @@
                             <label class="form-label small fw-semibold mb-1">@ui.BatchOrHsnLabel</label>
                             <input asp-for="NewItem.HsnSac" placeholder="8471" class="form-control" />
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <label class="form-label small fw-semibold mb-1">Sale Price (₹) *</label>
                             <input asp-for="NewItem.SalePrice" type="number" step="0.01" placeholder="0.00" class="form-control" required />
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <label class="form-label small fw-semibold mb-1">GST Rate (%)</label>
                             <input asp-for="NewItem.TaxRate" type="number" step="0.01" value="18" class="form-control" />
                         </div>
-                        <div class="col-md-4">
-                            <label class="form-label small fw-semibold mb-1">Opening Stock Qty *</label>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1">Opening Stock *</label>
                             <input asp-for="NewItem.StockQty" type="number" step="0.01" placeholder="0" class="form-control" required />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1">Unit *</label>
+                            <select asp-for="NewItem.Unit" class="form-select">
+                                @foreach (var u in Udyog.Pages.Business.SettingsModel.UnitOptions)
+                                {
+                                    <option value="@u.Code">@u.Label</option>
+                                }
+                            </select>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold mb-1">Batch / Lot No (Optional)</label>
@@ -317,7 +326,8 @@
                             <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                                 <div>
                                     <strong class="fs-6">@item.Name</strong>
-                                    <span class="badge bg-secondary-subtle text-secondary ms-2">@ui.BatchOrHsnLabel: @item.HsnSac</span>
+                                    <span class="badge bg-primary-subtle text-primary ms-2">@item.StockQty @item.Unit</span>
+                                    <span class="badge bg-secondary-subtle text-secondary ms-1">@ui.BatchOrHsnLabel: @item.HsnSac</span>
                                     @if (!string.IsNullOrEmpty(item.BatchNumber))
                                     {
                                         <span class="badge bg-info-subtle text-info ms-1">Batch: @item.BatchNumber</span>
@@ -326,7 +336,7 @@
                                 <div class="d-flex gap-1">
                                     <button type="button" class="btn btn-outline-dark btn-sm"
                                             data-biz="@Model.Biz.Name"
-                                            data-item="@item.Name"
+                                            data-item="@item.Name (@item.Unit)"
                                             data-sku="@effectiveSku"
                                             data-price="@item.SalePrice.ToString("N2")"
                                             onclick="printBarcodeSticker(this)">
@@ -348,13 +358,22 @@
                                     <label class="form-label text-muted mb-1" style="font-size:11px;">Sale Price (₹)</label>
                                     <input type="number" step="0.01" name="salePrice" value="@item.SalePrice" class="form-control form-control-sm" />
                                 </div>
-                                <div class="col-6 col-sm-3">
+                                <div class="col-4 col-sm-2">
                                     <label class="form-label text-muted mb-1" style="font-size:11px;">GST %</label>
                                     <input type="number" step="0.01" name="taxRate" value="@item.TaxRate" class="form-control form-control-sm" />
                                 </div>
-                                <div class="col-6 col-sm-3">
+                                <div class="col-4 col-sm-2">
                                     <label class="form-label text-muted mb-1" style="font-size:11px;">Stock Qty</label>
                                     <input type="number" step="0.01" name="stockQty" value="@item.StockQty" class="form-control form-control-sm fw-bold" />
+                                </div>
+                                <div class="col-4 col-sm-2">
+                                    <label class="form-label text-muted mb-1" style="font-size:11px;">Unit</label>
+                                    <select name="unit" class="form-select form-select-sm">
+                                        @foreach (var u in Udyog.Pages.Business.SettingsModel.UnitOptions)
+                                        {
+                                            <option value="@u.Code" selected="@(string.Equals(item.Unit, u.Code, StringComparison.OrdinalIgnoreCase))">@u.Code</option>
+                                        }
+                                    </select>
                                 </div>
                                 <div class="col-5">
                                     <label class="form-label text-muted mb-1" style="font-size:11px;">Batch / Lot #</label>
@@ -544,31 +563,78 @@
         document.getElementById(inputId).value = code;
     }
 
+    const CODE128_PATTERNS = [
+        "212222","222122","222221","121223","121322","131222","122213","122312","132212","221213",
+        "221312","231212","112232","122132","122231","113222","123122","123221","223211","221132",
+        "221231","213212","223112","312131","311222","321122","321221","312212","322112","322211",
+        "212123","212321","232121","111323","131123","131321","112313","132113","132311","211313",
+        "231113","231311","112133","112331","132131","113123","113321","133121","313121","211331",
+        "231131","213113","213311","213131","311123","311321","331121","312113","312311","332111",
+        "314111","221411","431111","111224","111422","121124","121421","141122","141221","112214",
+        "112412","122114","122411","142112","142211","241211","221114","413111","241112","134111",
+        "111242","121142","121241","114212","124112","124211","411212","421112","421211","212141",
+        "214121","412121","111143","111341","131141","114113","114311","411113","411311","113141",
+        "114131","311141","411131","211412","211214","211232","2331112"
+    ];
+
+    function buildCode128Svg(text) {
+        const clean = (text || "UDY00001").replace(/[^\x20-\x7E]/g, "");
+        let codes = [104];
+        let checksum = 104;
+        for (let i = 0; i < clean.length; i++) {
+            const val = clean.charCodeAt(i) - 32;
+            codes.push(val);
+            checksum += val * (i + 1);
+        }
+        codes.push(checksum % 103);
+        codes.push(106);
+
+        let x = 10;
+        const barW = 2;
+        const barH = 54;
+        let rects = "";
+
+        for (const c of codes) {
+            const pat = CODE128_PATTERNS[c];
+            for (let j = 0; j < pat.length; j++) {
+                const w = parseInt(pat[j], 10) * barW;
+                if (j % 2 === 0) {
+                    rects += '<rect x="' + x + '" y="4" width="' + w + '" height="' + barH + '" fill="#000"/>';
+                }
+                x += w;
+            }
+        }
+        const totalW = x + 10;
+        return '<svg xmlns="http://w3.org" width="' + totalW + '" height="76" viewBox="0 0 ' + totalW + ' 76">' +
+               '<rect width="100%" height="100%" fill="#fff"/>' +
+               rects +
+               '<text x="' + (totalW / 2) + '" y="72" font-family="monospace" font-size="13" font-weight="bold" text-anchor="middle" fill="#000">' + clean + '</text>' +
+               '</svg>';
+    }
+
     function printBarcodeSticker(btn) {
         const bizName = btn.dataset.biz || "Udyog";
         const itemName = btn.dataset.item || "Item";
         const sku = btn.dataset.sku || "UDY00001";
         const price = btn.dataset.price || "0.00";
+        const svgMarkup = buildCode128Svg(sku);
 
         const win = window.open("", "_blank", "width=420,height=340");
-        win.document.write(`
-            <html>
-            <head><title>Barcode - ${sku}</title></head>
-            <body style="font-family:Arial,sans-serif;text-align:center;padding:16px;">
-                <div style="font-size:11px;font-weight:bold;text-transform:uppercase;">${bizName}</div>
-                <div style="font-size:13px;margin:4px 0;">${itemName}</div>
-                <svg id="bcSvg"></svg>
-                <div style="font-size:14px;font-weight:bold;margin-top:4px;">MRP: ₹${price}</div>
-                <script src="https://jsdelivr.net"><\/script>
-                <script>
-                    window.onload = function() {
-                        JsBarcode("#bcSvg", "${sku}", { format: "CODE128", width: 2, height: 50, displayValue: true, fontSize: 13 });
-                        setTimeout(() => { window.print(); window.close(); }, 350);
-                    };
-                <\/script>
-            </body>
-            </html>
-        `);
+        win.document.open();
+        win.document.write(
+            '<html><head><title>Barcode - ' + sku + '</title></head>' +
+            '<body style="font-family:Arial,sans-serif;text-align:center;padding:16px;">' +
+            '<div style="font-size:11px;font-weight:bold;text-transform:uppercase;">' + bizName + '</div>' +
+            '<div style="font-size:13px;margin:4px 0;">' + itemName + '</div>' +
+            svgMarkup +
+            '<div style="font-size:14px;font-weight:bold;margin-top:4px;">MRP: ₹' + price + '</div>' +
+            '</body></html>'
+        );
         win.document.close();
+        win.focus();
+        setTimeout(function () {
+            win.print();
+            win.close();
+        }, 250);
     }
 </script>
