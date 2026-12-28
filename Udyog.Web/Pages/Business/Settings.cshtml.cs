@@ -46,14 +46,21 @@ public class SettingsModel : PageModel
     public List<Party> Parties { get; set; } = new();
     public List<AppUser> StaffMembers { get; set; } = new();
     public List<PlanUpgradeRequest> UpgradeHistory { get; set; } = new();
+    public List<PaymentMethodOption> ActivePaymentOptions { get; set; } = new();
 
     public string PlatformUpiId { get; set; } = "udyog-saas@upi";
+    public string PayeeBusinessName { get; set; } = "Udyog Business Suite";
     public decimal ProPrice { get; set; } = 499m;
     public decimal EnterprisePrice { get; set; } = 1499m;
     public string ProQrBase64 { get; set; } = string.Empty;
     public string EnterpriseQrBase64 { get; set; } = string.Empty;
     public string? BankAccountDetails { get; set; }
     public string? CustomQrBase64 { get; set; }
+    public bool EnableUpiQr { get; set; } = true;
+    public bool EnableBankTransfer { get; set; } = true;
+    public bool EnableRazorpay { get; set; } = false;
+    public string? RazorpayKeyId { get; set; }
+    public string CheckoutInstructions { get; set; } = "Scan the UPI QR code using GPay, PhonePe, Paytm, or BHIM and enter your 12-digit UTR number.";
 
     [BindProperty] public string StaffName { get; set; } = string.Empty;
     [BindProperty] public string StaffEmail { get; set; } = string.Empty;
@@ -77,47 +84,63 @@ public class SettingsModel : PageModel
 
         var cfg = await _db.PlatformSettings.AsNoTracking().FirstOrDefaultAsync() ?? new PlatformSetting();
         PlatformUpiId = string.IsNullOrWhiteSpace(cfg.PlatformUpiId) ? "udyog-saas@upi" : cfg.PlatformUpiId;
+        PayeeBusinessName = string.IsNullOrWhiteSpace(cfg.PayeeBusinessName) ? "Udyog Business Suite" : cfg.PayeeBusinessName;
         ProPrice = cfg.ProMonthlyPrice > 0 ? cfg.ProMonthlyPrice : 499m;
         EnterprisePrice = cfg.EnterpriseMonthlyPrice > 0 ? cfg.EnterpriseMonthlyPrice : 1499m;
         BankAccountDetails = cfg.BankAccountDetails;
         CustomQrBase64 = cfg.CustomQrBase64;
+        EnableUpiQr = cfg.EnableUpiQr;
+        EnableBankTransfer = cfg.EnableBankTransfer;
+        EnableRazorpay = cfg.EnableRazorpay;
+        RazorpayKeyId = cfg.RazorpayKeyId;
+        CheckoutInstructions = string.IsNullOrWhiteSpace(cfg.CheckoutInstructions)
+            ? "Scan the UPI QR code using GPay, PhonePe, Paytm, or BHIM and enter your 12-digit UTR number."
+            : cfg.CheckoutInstructions;
 
-        ProQrBase64 = BuildSaasUpiQr(PlatformUpiId, ProPrice, "Pro");
-        EnterpriseQrBase64 = BuildSaasUpiQr(PlatformUpiId, EnterprisePrice, "Enterprise");
+        ActivePaymentOptions = await _db.PaymentMethodOptions
+            .AsNoTracking()
+            .Where(p => p.IsEnabled && (p.Scope == "All" || p.Scope == "Upgrades"))
+            .OrderBy(p => p.DisplayOrder)
+            .ThenBy(p => p.Id)
+            .ToListAsync();
+
+        ProQrBase64 = BuildSaasUpiQr(PlatformUpiId, PayeeBusinessName, ProPrice, "Pro");
+        EnterpriseQrBase64 = BuildSaasUpiQr(PlatformUpiId, PayeeBusinessName, EnterprisePrice, "Enterprise");
     }
 
-    private static string BuildSaasUpiQr(string upiId, decimal amount, string plan)
+    private static string BuildSaasUpiQr(string upiId, string payeeName, decimal amount, string plan)
     {
-        string payload = $"upi://pay?pa={Uri.EscapeDataString(upiId)}&pn={Uri.EscapeDataString("Udyog SaaS")}&am={amount:F2}&cu=INR&tn={Uri.EscapeDataString($"Udyog {plan} Plan")}";
+        string payload = $"upi://pay?pa={Uri.EscapeDataString(upiId)}&pn={Uri.EscapeDataString(payeeName)}&am={amount:F2}&cu=INR&tn={Uri.EscapeDataString($"Udyog {plan} Plan")}";
         using var gen = new QRCodeGenerator();
         using var data = gen.CreateQrCode(payload, QRCodeGenerator.ECCLevel.Q);
         using var qr = new PngByteQRCode(data);
         return Convert.ToBase64String(qr.GetGraphic(6));
     }
 
-    public async Task<IActionResult> OnPostRequestUpgradeAsync(string requestedPlan, string utrReference)
+    public async Task<IActionResult> OnPostRequestUpgradeAsync(string requestedPlan, string paymentMethodUsed, string utrReference)
     {
         int bizId = _tenant.GetCurrentBusinessId();
         if (string.IsNullOrWhiteSpace(utrReference) || utrReference.Trim().Length < 6)
         {
-            StatusMessage = "Please enter your valid UPI / Bank UTR Reference number (min 6 characters).";
+            StatusMessage = "Please enter your valid UPI / Bank / Payment Reference number (min 6 characters).";
             return RedirectToPage();
         }
 
         var cfg = await _db.PlatformSettings.AsNoTracking().FirstOrDefaultAsync() ?? new PlatformSetting();
         string plan = requestedPlan == "Enterprise" ? "Enterprise" : "Pro";
         decimal amt = plan == "Enterprise" ? cfg.EnterpriseMonthlyPrice : cfg.ProMonthlyPrice;
+        string methodTag = string.IsNullOrWhiteSpace(paymentMethodUsed) ? "" : $"[{paymentMethodUsed.Trim()}] ";
 
         _db.PlanUpgradeRequests.Add(new PlanUpgradeRequest
         {
             BusinessId = bizId,
             RequestedPlan = plan,
             AmountPaid = amt,
-            UtrReference = utrReference.Trim().ToUpperInvariant(),
+            UtrReference = $"{methodTag}{utrReference.Trim().ToUpperInvariant()}",
             Status = "Pending"
         });
         await _db.SaveChangesAsync();
-        StatusMessage = $"Upgrade request to {plan} (UTR: {utrReference.Trim().ToUpperInvariant()}) submitted! Super Admin will verify and activate your workspace shortly.";
+        StatusMessage = $"Upgrade request to {plan} (Ref: {utrReference.Trim().ToUpperInvariant()}) submitted! Super Admin will verify and activate your workspace shortly.";
         return RedirectToPage();
     }
 

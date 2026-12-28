@@ -233,10 +233,19 @@ public class PlatformSetting
     public string WelcomeSubtitle { get; set; } = "Your billing and AI workspace is ready.";
     public string LogoutMessage { get; set; } = "Namaste! You have signed out safely.";
     public string PlatformUpiId { get; set; } = "udyog-saas@upi";
+    public string PayeeBusinessName { get; set; } = "Udyog Business Suite";
     public decimal ProMonthlyPrice { get; set; } = 499m;
     public decimal EnterpriseMonthlyPrice { get; set; } = 1499m;
     public string? BankAccountDetails { get; set; }
     public string? CustomQrBase64 { get; set; }
+
+    // Payment Gateway Toggles & Keys (Managed by Super Admin)
+    public bool EnableUpiQr { get; set; } = true;
+    public bool EnableBankTransfer { get; set; } = true;
+    public bool EnableRazorpay { get; set; } = false;
+    public string? RazorpayKeyId { get; set; }
+    public string? RazorpayKeySecret { get; set; }
+    public string CheckoutInstructions { get; set; } = "Scan the UPI QR code using GPay, PhonePe, Paytm, or BHIM and enter your 12-digit UTR number.";
 }
 
 public class PlanUpgradeRequest
@@ -249,4 +258,17 @@ public class PlanUpgradeRequest
     [Required] public string UtrReference { get; set; } = string.Empty;
     public string Status { get; set; } = "Pending";
     public DateTime RequestedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class PaymentMethodOption
+{
+    public int Id { get; set; }
+    public int DisplayOrder { get; set; } = 1;
+    [Required] public string OptionName { get; set; } = string.Empty;
+    public string MethodType { get; set; } = "UPI";           // UPI | Bank | Razorpay | Custom
+    public string Scope { get; set; } = "All";                // All | Upgrades | Invoices
+    public string AccountDetails { get; set; } = string.Empty;
+    public string Instructions { get; set; } = string.Empty;
+    [Column(TypeName = "decimal(18,2)")] public decimal PriceOverride { get; set; } = 0m;
+    public bool IsEnabled { get; set; } = true;
 }

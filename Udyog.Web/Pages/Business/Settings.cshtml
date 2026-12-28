@@ -19,7 +19,7 @@
     <div class="alert alert-info py-2 small">@Model.StatusMessage</div>
 }
 
-<!-- 0. Subscription Plan & Self-Service UPI / Custom QR / Bank Upgrade -->
+<!-- 0. Subscription Plan & Self-Service Multi-Option Payment Upgrade -->
 <div class="card udyog-card mb-4" style="border-left: 4px solid var(--udyog-primary, #0f62fe);">
     <div class="card-header bg-body fw-bold d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span>💎 Current Workspace Plan: <span class="badge bg-primary">@Model.Biz.PlanName</span></span>
@@ -30,64 +30,119 @@
     <div class="card-body">
         <div class="row g-3 align-items-stretch">
             <div class="col-md-4">
-                <div class="p-3 rounded-3 border bg-body-tertiary h-100">
-                    <div class="fw-bold">Pro Plan — ₹@Model.ProPrice.ToString("N0") / month</div>
-                    <div class="small text-muted mt-2">
-                        • Unlimited GST Invoices &amp; Estimates<br />
-                        • Unlimited Items &amp; Parties<br />
-                        • Up to 3 Cashier / Accountant Logins<br />
-                        • 30-Day AI Sales Forecasting
+                <div class="p-3 rounded-3 border bg-body-tertiary h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="fw-bold">Pro Plan — ₹@Model.ProPrice.ToString("N0") / month</div>
+                        <div class="small text-muted mt-2">
+                            • Unlimited GST Invoices &amp; Estimates<br />
+                            • Unlimited Items &amp; Parties<br />
+                            • Up to 3 Cashier / Accountant Logins<br />
+                            • 30-Day AI Sales Forecasting
+                        </div>
+                    </div>
+                    <div class="small text-muted border-top pt-2 mt-2">
+                        Payee: <strong>@Model.PayeeBusinessName</strong>
                     </div>
                 </div>
             </div>
             <div class="col-md-4">
-                <div class="p-3 rounded-3 border bg-body-tertiary h-100">
-                    <div class="fw-bold text-primary">Enterprise Plan — ₹@Model.EnterprisePrice.ToString("N0") / month</div>
-                    <div class="small text-muted mt-2">
-                        • Everything in Pro<br />
-                        • Unlimited Staff &amp; Counters<br />
-                        • Custom Python (.onnx) AI Models<br />
-                        • Priority Onboarding &amp; Support
+                <div class="p-3 rounded-3 border bg-body-tertiary h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="fw-bold text-primary">Enterprise Plan — ₹@Model.EnterprisePrice.ToString("N0") / month</div>
+                        <div class="small text-muted mt-2">
+                            • Everything in Pro<br />
+                            • Unlimited Staff &amp; Counters<br />
+                            • Custom Python (.onnx) AI Models<br />
+                            • Priority Onboarding &amp; Support
+                        </div>
                     </div>
+                    @if (Model.ActivePaymentOptions.Any())
+                    {
+                        <div class="border-top pt-2 mt-2">
+                            <div class="fw-semibold" style="font-size:11px;">Accepted Payment Options:</div>
+                            @foreach (var opt in Model.ActivePaymentOptions)
+                            {
+                                <div class="text-muted" style="font-size:11px;">
+                                    • <strong>@opt.OptionName</strong>
+                                    @if (!string.IsNullOrWhiteSpace(opt.AccountDetails))
+                                    {
+                                        <span>(<code>@opt.AccountDetails</code>)</span>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
                 </div>
             </div>
             <div class="col-md-4">
                 <form method="post" asp-page-handler="RequestUpgrade" class="p-3 rounded-3 border bg-body h-100 d-flex flex-column justify-content-between">
                     <div>
-                        <div class="fw-semibold small mb-2">Instant Plan Upgrade (Pay &amp; Enter UTR)</div>
-                        <select name="requestedPlan" id="upgradePlanSelect" class="form-select form-select-sm mb-2" onchange="togglePlanQr()">
-                            <option value="Pro">Pro Plan (₹@Model.ProPrice.ToString("N0")/mo)</option>
-                            <option value="Enterprise">Enterprise Plan (₹@Model.EnterprisePrice.ToString("N0")/mo)</option>
-                        </select>
+                        <div class="fw-semibold small mb-2">Instant Plan Upgrade (Pay &amp; Enter Ref/UTR)</div>
+                        <div class="row g-1 mb-2">
+                            <div class="col-6">
+                                <select name="requestedPlan" id="upgradePlanSelect" class="form-select form-select-sm" onchange="togglePlanQr()">
+                                    <option value="Pro">Pro (₹@Model.ProPrice.ToString("N0")/mo)</option>
+                                    <option value="Enterprise">Enterprise (₹@Model.EnterprisePrice.ToString("N0")/mo)</option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <select name="paymentMethodUsed" id="paymentMethodSelect" class="form-select form-select-sm" onchange="onPaymentOptionChange()">
+                                    @if (Model.ActivePaymentOptions.Any())
+                                    {
+                                        @foreach (var opt in Model.ActivePaymentOptions)
+                                        {
+                                            <option value="@opt.OptionName"
+                                                    data-type="@opt.MethodType"
+                                                    data-account="@opt.AccountDetails"
+                                                    data-instructions="@opt.Instructions">
+                                                @opt.OptionName
+                                            </option>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <option value="UPI QR" data-type="UPI" data-account="@Model.PlatformUpiId" data-instructions="@Model.CheckoutInstructions">UPI QR</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
 
-                        @if (hasCustomQr)
+                        @if (Model.EnableUpiQr)
                         {
-                            <div class="btn-group btn-group-sm w-100 mb-2" role="group">
-                                <button type="button" id="btnAutoQr" class="btn btn-primary active" onclick="switchQrMode('auto')">Auto Amount QR</button>
-                                <button type="button" id="btnCustomQr" class="btn btn-outline-primary" onclick="switchQrMode('custom')">Merchant QR</button>
+                            @if (hasCustomQr)
+                            {
+                                <div class="btn-group btn-group-sm w-100 mb-2" role="group">
+                                    <button type="button" id="btnAutoQr" class="btn btn-primary active" onclick="switchQrMode('auto')">Auto Amount QR</button>
+                                    <button type="button" id="btnCustomQr" class="btn btn-outline-primary" onclick="switchQrMode('custom')">Merchant QR</button>
+                                </div>
+                            }
+
+                            <div class="text-center my-1" id="upiQrSection">
+                                <div id="autoQrWrap">
+                                    <img id="qrProImg" src="data:image/png;base64,@Model.ProQrBase64" alt="Pro UPI QR" style="width:105px;height:105px;border-radius:8px;background:#fff;padding:4px;" />
+                                    <img id="qrEntImg" src="data:image/png;base64,@Model.EnterpriseQrBase64" alt="Enterprise UPI QR" style="display:none;width:105px;height:105px;border-radius:8px;background:#fff;padding:4px;" />
+                                </div>
+                                @if (hasCustomQr)
+                                {
+                                    <div id="customQrWrap" style="display:none;">
+                                        <img src="@Model.CustomQrBase64" alt="Merchant Custom QR" style="width:105px;height:105px;border-radius:8px;background:#fff;padding:4px;object-fit:contain;" />
+                                    </div>
+                                }
+                                <div class="text-muted mt-1" style="font-size:11px;">UPI ID: <strong>@Model.PlatformUpiId</strong></div>
                             </div>
                         }
 
-                        <div class="text-center my-1">
-                            <div id="autoQrWrap">
-                                <img id="qrProImg" src="data:image/png;base64,@Model.ProQrBase64" alt="Pro UPI QR" style="width:105px;height:105px;border-radius:8px;background:#fff;padding:4px;" />
-                                <img id="qrEntImg" src="data:image/png;base64,@Model.EnterpriseQrBase64" alt="Enterprise UPI QR" style="display:none;width:105px;height:105px;border-radius:8px;background:#fff;padding:4px;" />
-                            </div>
-                            @if (hasCustomQr)
-                            {
-                                <div id="customQrWrap" style="display:none;">
-                                    <img src="@Model.CustomQrBase64" alt="Merchant Custom QR" style="width:105px;height:105px;border-radius:8px;background:#fff;padding:4px;object-fit:contain;" />
-                                </div>
-                            }
-                            <div class="text-muted mt-1" style="font-size:11px;">UPI ID: <strong>@Model.PlatformUpiId</strong></div>
-                            @if (!string.IsNullOrWhiteSpace(Model.BankAccountDetails))
-                            {
-                                <div class="text-muted mt-1" style="font-size:10.5px;">Bank: @Model.BankAccountDetails</div>
-                            }
+                        @if (Model.EnableBankTransfer && !string.IsNullOrWhiteSpace(Model.BankAccountDetails))
+                        {
+                            <div class="text-muted text-center mt-1" style="font-size:10.5px;">Bank: @Model.BankAccountDetails</div>
+                        }
+
+                        <div id="selectedMethodNote" class="text-muted text-center mt-1" style="font-size:10.5px;">
+                            @Model.CheckoutInstructions
                         </div>
                     </div>
                     <div class="input-group input-group-sm mt-2">
-                        <input type="text" name="utrReference" class="form-control" placeholder="12-digit UPI / Bank UTR No" required />
+                        <input type="text" name="utrReference" class="form-control" placeholder="12-digit UTR / Ref No" required />
                         <button type="submit" class="btn btn-success fw-semibold">Verify &amp; Upgrade</button>
                     </div>
                 </form>
@@ -101,7 +156,7 @@
                 @foreach (var req in Model.UpgradeHistory)
                 {
                     <span class="badge @(req.Status == "Approved" ? "bg-success-subtle text-success" : "bg-warning-subtle text-warning") me-2">
-                        @req.RequestedPlan (UTR: @req.UtrReference) — @req.Status
+                        @req.RequestedPlan (@req.UtrReference) — @req.Status
                     </span>
                 }
             </div>
@@ -528,8 +583,22 @@
 <script>
     function togglePlanQr() {
         const plan = document.getElementById('upgradePlanSelect').value;
-        document.getElementById('qrProImg').style.display = plan === 'Pro' ? 'inline-block' : 'none';
-        document.getElementById('qrEntImg').style.display = plan === 'Enterprise' ? 'inline-block' : 'none';
+        const proImg = document.getElementById('qrProImg');
+        const entImg = document.getElementById('qrEntImg');
+        if (proImg) proImg.style.display = plan === 'Pro' ? 'inline-block' : 'none';
+        if (entImg) entImg.style.display = plan === 'Enterprise' ? 'inline-block' : 'none';
+    }
+
+    function onPaymentOptionChange() {
+        const sel = document.getElementById('paymentMethodSelect');
+        if (!sel || sel.selectedIndex < 0) return;
+        const opt = sel.options[sel.selectedIndex];
+        const instr = opt.dataset.instructions || '';
+        const acct = opt.dataset.account || '';
+        const noteEl = document.getElementById('selectedMethodNote');
+        if (noteEl) {
+            noteEl.textContent = (acct ? acct + ' — ' : '') + instr;
+        }
     }
 
     function switchQrMode(mode) {

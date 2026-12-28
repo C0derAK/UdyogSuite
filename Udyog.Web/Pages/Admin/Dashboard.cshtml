@@ -90,61 +90,244 @@
     </div>
 }
 
-<!-- Admin Customization: Payment Receiving Details (UPI + Custom QR Upload + Bank Account) & Plan Pricing -->
-<div class="card udyog-card mb-4">
-    <div class="card-header bg-body fw-bold d-flex justify-content-between align-items-center">
-        <span>Payment Receiving Details (UPI, Custom QR &amp; Bank) &amp; Plan Pricing</span>
-        <span class="badge bg-primary-subtle text-primary">Platform Settings</span>
-    </div>
-    <div class="card-body">
-        <form method="post" asp-page-handler="SaveGreeting" enctype="multipart/form-data" class="row g-3">
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">Your Collection UPI ID (Auto Dynamic QR) *</label>
-                <input asp-for="GreetingSettings.PlatformUpiId" class="form-control form-control-sm" placeholder="yourname@okicici" required />
+<!-- Global Payment Gateway, UPI QR & Platform Fee Configuration + Add Custom Payment Option -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <div class="card udyog-card h-100">
+            <div class="card-header bg-body fw-bold">
+                💳 Global Payment Gateway, UPI QR &amp; Platform Fee Configuration
             </div>
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">Pro Plan Monthly Price (₹) *</label>
-                <input asp-for="GreetingSettings.ProMonthlyPrice" type="number" step="1" class="form-control form-control-sm" required />
-            </div>
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">Enterprise Plan Monthly Price (₹) *</label>
-                <input asp-for="GreetingSettings.EnterpriseMonthlyPrice" type="number" step="1" class="form-control form-control-sm" required />
-            </div>
+            <div class="card-body">
+                <p class="small text-muted mb-3">
+                    Configure your UPI ID (works immediately with zero API keys), set subscription plan prices, or add Razorpay API keys whenever ready.
+                </p>
+                <form method="post" asp-page-handler="SaveGreeting" enctype="multipart/form-data" class="row g-2">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold mb-1">Merchant UPI ID (VPA) *</label>
+                        <input asp-for="GreetingSettings.PlatformUpiId" class="form-control form-control-sm" placeholder="yourname@okicici" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold mb-1">Payee / Business Name *</label>
+                        <input asp-for="GreetingSettings.PayeeBusinessName" class="form-control form-control-sm" placeholder="Udyog Business Suite" required />
+                    </div>
 
-            <div class="col-md-6">
-                <label class="form-label small fw-semibold">Bank Account / NEFT / IMPS Details (Optional)</label>
-                <input asp-for="GreetingSettings.BankAccountDetails" class="form-control form-control-sm"
-                       placeholder="e.g., HDFC Bank • A/C: 50200012345678 • IFSC: HDFC0000123 • Name: Udyog Tech" />
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Pro Plan (₹) *</label>
+                        <input asp-for="GreetingSettings.ProMonthlyPrice" type="number" step="1" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Enterprise (₹) *</label>
+                        <input asp-for="GreetingSettings.EnterpriseMonthlyPrice" type="number" step="1" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold mb-1">Bank Account / NEFT / IFSC Details</label>
+                        <input asp-for="GreetingSettings.BankAccountDetails" class="form-control form-control-sm"
+                               placeholder="HDFC Bank • A/C: 50200012345678 • IFSC: HDFC0000123" />
+                    </div>
+
+                    <div class="col-12 my-2">
+                        <div class="d-flex flex-wrap gap-3 bg-body-tertiary p-2 rounded-3 border small">
+                            <div class="form-check">
+                                <input asp-for="GreetingSettings.EnableUpiQr" class="form-check-input" type="checkbox" />
+                                <label class="form-check-label fw-semibold" asp-for="GreetingSettings.EnableUpiQr">Enable UPI QR + UTR</label>
+                            </div>
+                            <div class="form-check">
+                                <input asp-for="GreetingSettings.EnableBankTransfer" class="form-check-input" type="checkbox" />
+                                <label class="form-check-label fw-semibold" asp-for="GreetingSettings.EnableBankTransfer">Enable Bank NEFT/IMPS</label>
+                            </div>
+                            <div class="form-check">
+                                <input asp-for="GreetingSettings.EnableRazorpay" class="form-check-input" type="checkbox" />
+                                <label class="form-check-label fw-semibold" asp-for="GreetingSettings.EnableRazorpay">Enable Razorpay Online</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold mb-1">Razorpay Key ID (Optional)</label>
+                        <input asp-for="GreetingSettings.RazorpayKeyId" class="form-control form-control-sm" placeholder="rzp_test_... or rzp_live_..." />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold mb-1">Razorpay Key Secret (Leave blank to keep)</label>
+                        <input asp-for="GreetingSettings.RazorpayKeySecret" type="password" class="form-control form-control-sm" placeholder="Enter Key Secret" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold mb-1">Upload Custom QR Image (Optional)</label>
+                        <div class="d-flex align-items-center gap-2">
+                            <input type="file" asp-for="CustomQrFile" accept="image/*" class="form-control form-control-sm" />
+                            @if (!string.IsNullOrEmpty(Model.GreetingSettings.CustomQrBase64))
+                            {
+                                <button type="submit" name="clearCustomQr" value="true" class="btn btn-outline-danger btn-sm">Clear</button>
+                            }
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold mb-1">Checkout Payment Instructions</label>
+                        <input asp-for="GreetingSettings.CheckoutInstructions" class="form-control form-control-sm" required />
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold mb-1">Login Popup Heading</label>
+                        <input asp-for="GreetingSettings.WelcomeTitle" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold mb-1">Login Popup Subtitle</label>
+                        <input asp-for="GreetingSettings.WelcomeSubtitle" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold mb-1">Logout Message</label>
+                        <input asp-for="GreetingSettings.LogoutMessage" class="form-control form-control-sm" required />
+                    </div>
+
+                    <div class="col-12 text-end mt-2">
+                        <button type="submit" class="btn btn-success btn-sm px-4 fw-semibold">
+                            💾 Save Payment &amp; Pricing Settings
+                        </button>
+                    </div>
+                </form>
             </div>
-            <div class="col-md-6">
-                <label class="form-label small fw-semibold">Upload Your Own QR Code Image (Optional, PNG/JPG)</label>
-                <div class="d-flex align-items-center gap-2">
-                    <input type="file" asp-for="CustomQrFile" accept="image/*" class="form-control form-control-sm" />
+        </div>
+    </div>
+
+    <!-- Right Column: Live UPI QR Preview + Add Custom Payment Option / Plan -->
+    <div class="col-lg-5 d-flex flex-column gap-3">
+        <div class="card udyog-card p-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="flex-shrink-0 text-center">
+                    <img src="data:image/png;base64,@Model.LiveQrBase64" alt="Live UPI QR" style="width:96px;height:96px;border:1px solid #dee2e6;border-radius:8px;padding:4px;background:#fff;" />
                     @if (!string.IsNullOrEmpty(Model.GreetingSettings.CustomQrBase64))
                     {
-                        <img src="@Model.GreetingSettings.CustomQrBase64" alt="Custom QR" style="width:38px;height:38px;border-radius:6px;border:1px solid #ccc;background:#fff;padding:2px;" />
-                        <button type="submit" name="clearCustomQr" value="true" class="btn btn-outline-danger btn-sm">Remove</button>
+                        <img src="@Model.GreetingSettings.CustomQrBase64" alt="Custom QR" class="ms-1" style="width:96px;height:96px;border:1px solid #dee2e6;border-radius:8px;padding:4px;background:#fff;object-fit:contain;" />
                     }
                 </div>
+                <div>
+                    <span class="badge bg-success mb-1">Live UPI QR Preview</span>
+                    <div class="fw-bold">@Model.GreetingSettings.PayeeBusinessName</div>
+                    <div class="small text-muted">UPI: <code>@Model.GreetingSettings.PlatformUpiId</code></div>
+                    <div class="small text-muted mt-1">
+                        Pro: <strong>₹@Model.GreetingSettings.ProMonthlyPrice.ToString("N2")</strong> &bull;
+                        Enterprise: <strong>₹@Model.GreetingSettings.EnterpriseMonthlyPrice.ToString("N2")</strong>
+                    </div>
+                </div>
             </div>
+        </div>
 
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">Login Popup Heading</label>
-                <input asp-for="GreetingSettings.WelcomeTitle" class="form-control form-control-sm" required />
+        <div class="card udyog-card flex-grow-1">
+            <div class="card-header bg-body fw-bold text-primary">+ Add Custom Payment Option / Plan</div>
+            <div class="card-body">
+                <form method="post" asp-page-handler="AddPaymentOption" class="row g-2">
+                    <div class="col-md-6">
+                        <input type="text" name="optionName" class="form-control form-control-sm" placeholder="Option Name (e.g., Bank NEFT)" required />
+                    </div>
+                    <div class="col-md-3">
+                        <select name="methodType" class="form-select form-select-sm">
+                            <option value="UPI">UPI</option>
+                            <option value="Bank">Bank</option>
+                            <option value="Razorpay">Razorpay</option>
+                            <option value="Custom">Custom</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <select name="scope" class="form-select form-select-sm">
+                            <option value="All">All Pages</option>
+                            <option value="Upgrades">Upgrades</option>
+                            <option value="Invoices">Invoices</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <input type="text" name="accountDetails" class="form-control form-control-sm" placeholder="UPI ID / Bank A/C & IFSC / Note" />
+                    </div>
+                    <div class="col-md-3">
+                        <input type="number" step="1" name="priceOverride" value="0" class="form-control form-control-sm" title="Fee / Price Override (0 = Default)" placeholder="Fee ₹" />
+                    </div>
+                    <div class="col-md-3">
+                        <input type="number" name="displayOrder" value="@(Model.PaymentOptions.Count + 1)" class="form-control form-control-sm" title="Display Order" placeholder="Order" />
+                    </div>
+                    <div class="col-md-9">
+                        <input type="text" name="instructions" class="form-control form-control-sm" placeholder="Instructions shown to user..." />
+                    </div>
+                    <div class="col-md-3">
+                        <button type="submit" class="btn btn-udyog-primary btn-sm w-100 fw-semibold">Add</button>
+                    </div>
+                </form>
             </div>
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">Login Popup Subtitle</label>
-                <input asp-for="GreetingSettings.WelcomeSubtitle" class="form-control form-control-sm" required />
-            </div>
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">Logout Goodbye Message</label>
-                <input asp-for="GreetingSettings.LogoutMessage" class="form-control form-control-sm" required />
-            </div>
+        </div>
+    </div>
+</div>
 
-            <div class="col-12 text-end">
-                <button type="submit" class="btn btn-udyog-primary btn-sm px-4">Save Payment Details &amp; Settings</button>
-            </div>
-        </form>
+<!-- Active & Custom Payment Methods / Pricing Tiers Table -->
+<div class="card udyog-card mb-4">
+    <div class="card-header bg-body fw-bold d-flex justify-content-between align-items-center">
+        <span>📋 Active &amp; Custom Payment Methods / Pricing Tiers</span>
+        <span class="badge bg-primary-subtle text-primary">@Model.PaymentOptions.Count Configured</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th style="width:60px;">Order</th>
+                    <th>Payment Option</th>
+                    <th>Type / Scope</th>
+                    <th>Account / UPI Details</th>
+                    <th>Fee / Override</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var opt in Model.PaymentOptions)
+                {
+                    <tr>
+                        <td class="fw-bold text-muted">#@opt.DisplayOrder</td>
+                        <td>
+                            <div class="fw-bold">@opt.OptionName</div>
+                            @if (!string.IsNullOrWhiteSpace(opt.Instructions))
+                            {
+                                <div class="small text-muted">@opt.Instructions</div>
+                            }
+                        </td>
+                        <td>
+                            <span class="badge bg-info-subtle text-info">@opt.MethodType</span>
+                            <span class="badge bg-secondary-subtle text-secondary ms-1">@opt.Scope</span>
+                        </td>
+                        <td class="small"><code>@(string.IsNullOrWhiteSpace(opt.AccountDetails) ? "-" : opt.AccountDetails)</code></td>
+                        <td class="small fw-semibold">@(opt.PriceOverride > 0 ? $"₹{opt.PriceOverride:N2}" : "Default")</td>
+                        <td>
+                            <span class="badge @(opt.IsEnabled ? "bg-success" : "bg-secondary")">
+                                @(opt.IsEnabled ? "Enabled" : "Disabled")
+                            </span>
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-1">
+                                <form method="post" asp-page-handler="TogglePaymentOption" class="m-0">
+                                    <input type="hidden" name="id" value="@opt.Id" />
+                                    <button type="submit" class="btn btn-sm @(opt.IsEnabled ? "btn-outline-secondary" : "btn-warning") py-0">
+                                        @(opt.IsEnabled ? "Disable" : "Enable")
+                                    </button>
+                                </form>
+                                <button type="button" class="btn btn-outline-primary btn-sm py-0"
+                                        data-id="@opt.Id"
+                                        data-order="@opt.DisplayOrder"
+                                        data-name="@opt.OptionName"
+                                        data-type="@opt.MethodType"
+                                        data-scope="@opt.Scope"
+                                        data-account="@opt.AccountDetails"
+                                        data-instructions="@opt.Instructions"
+                                        data-price="@opt.PriceOverride"
+                                        onclick="openEditPaymentModal(this)">
+                                    Edit
+                                </button>
+                                <form method="post" asp-page-handler="DeletePaymentOption"
+                                      onsubmit="return confirm('Delete payment option @opt.OptionName?');" class="m-0">
+                                    <input type="hidden" name="id" value="@opt.Id" />
+                                    <button type="submit" class="btn btn-outline-danger btn-sm py-0">Delete</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
     </div>
 </div>
 
@@ -402,6 +585,64 @@
     </div>
 </div>
 
+<!-- Edit Payment Option Modal -->
+<div class="modal fade" id="editPaymentModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content udyog-card">
+            <form method="post" asp-page-handler="EditPaymentOption">
+                <div class="modal-header">
+                    <h6 class="modal-title fw-bold">Edit Payment Option / Tier</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body row g-2">
+                    <input type="hidden" name="id" id="editPayId" />
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Order</label>
+                        <input type="number" name="displayOrder" id="editPayOrder" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-md-9">
+                        <label class="form-label small fw-semibold mb-1">Option Name *</label>
+                        <input type="text" name="optionName" id="editPayName" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold mb-1">Type</label>
+                        <select name="methodType" id="editPayType" class="form-select form-select-sm">
+                            <option value="UPI">UPI</option>
+                            <option value="Bank">Bank</option>
+                            <option value="Razorpay">Razorpay</option>
+                            <option value="Custom">Custom</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold mb-1">Scope</label>
+                        <select name="scope" id="editPayScope" class="form-select form-select-sm">
+                            <option value="All">All Pages</option>
+                            <option value="Upgrades">Upgrades</option>
+                            <option value="Invoices">Invoices</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold mb-1">Fee Override (₹)</label>
+                        <input type="number" step="0.01" name="priceOverride" id="editPayPrice" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold mb-1">Account / UPI Details</label>
+                        <input type="text" name="accountDetails" id="editPayAccount" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold mb-1">Instructions Shown to User</label>
+                        <input type="text" name="instructions" id="editPayInstructions" class="form-control form-control-sm" />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-udyog-primary btn-sm px-4">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <!-- Suspend Workspace Modal -->
 <div class="modal fade" id="suspendBizModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
@@ -437,7 +678,18 @@
     function openSuspendModal(btn) {
         document.getElementById('suspendBizIdInput').value = btn.dataset.bizId || '';
         document.getElementById('suspendBizTitle').textContent = btn.dataset.bizName || '';
-        const modal = new bootstrap.Modal(document.getElementById('suspendBizModal'));
-        modal.show();
+        new bootstrap.Modal(document.getElementById('suspendBizModal')).show();
+    }
+
+    function openEditPaymentModal(btn) {
+        document.getElementById('editPayId').value = btn.dataset.id || '';
+        document.getElementById('editPayOrder').value = btn.dataset.order || '1';
+        document.getElementById('editPayName').value = btn.dataset.name || '';
+        document.getElementById('editPayType').value = btn.dataset.type || 'UPI';
+        document.getElementById('editPayScope').value = btn.dataset.scope || 'All';
+        document.getElementById('editPayAccount').value = btn.dataset.account || '';
+        document.getElementById('editPayInstructions').value = btn.dataset.instructions || '';
+        document.getElementById('editPayPrice').value = btn.dataset.price || '0';
+        new bootstrap.Modal(document.getElementById('editPaymentModal')).show();
     }
 </script>

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using QRCoder;
 using System.Security.Claims;
 using Udyog.Data;
 using Udyog.Models;
@@ -21,12 +22,14 @@ public class DashboardModel : PageModel
     public decimal PlatformGmv { get; set; }
     public double ModelsStorageMb { get; set; }
     public int CurrentUserId { get; set; }
+    public string LiveQrBase64 { get; set; } = string.Empty;
 
     public List<BusinessRow> Businesses { get; set; } = new();
     public List<ModelRow> AllModels { get; set; } = new();
     public List<PasswordResetRequest> PendingResets { get; set; } = new();
     public List<PlanUpgradeRequest> PendingUpgrades { get; set; } = new();
     public List<AppUser> SuperAdmins { get; set; } = new();
+    public List<PaymentMethodOption> PaymentOptions { get; set; } = new();
 
     [BindProperty] public PlatformSetting GreetingSettings { get; set; } = new();
     [BindProperty] public IFormFile? CustomQrFile { get; set; }
@@ -83,6 +86,57 @@ public class DashboardModel : PageModel
         ModelsStorageMb = Math.Round(totalBytes / (1024.0 * 1024.0), 2);
 
         GreetingSettings = await _db.PlatformSettings.FirstOrDefaultAsync() ?? new PlatformSetting();
+        LiveQrBase64 = BuildPreviewQr(GreetingSettings);
+
+        // Seed default payment methods if table is empty
+        if (!await _db.PaymentMethodOptions.AnyAsync())
+        {
+            _db.PaymentMethodOptions.AddRange(
+                new PaymentMethodOption
+                {
+                    DisplayOrder = 1,
+                    OptionName = "UPI QR Instant Scan (GPay / PhonePe / Paytm)",
+                    MethodType = "UPI",
+                    Scope = "All",
+                    AccountDetails = GreetingSettings.PlatformUpiId,
+                    Instructions = "Scan QR, pay exact amount, and enter 12-digit UTR reference.",
+                    PriceOverride = 0m,
+                    IsEnabled = GreetingSettings.EnableUpiQr
+                },
+                new PaymentMethodOption
+                {
+                    DisplayOrder = 2,
+                    OptionName = "Bank Transfer (NEFT / IMPS / RTGS)",
+                    MethodType = "Bank",
+                    Scope = "Upgrades",
+                    AccountDetails = string.IsNullOrWhiteSpace(GreetingSettings.BankAccountDetails)
+                        ? "Configure Bank A/C & IFSC in Payment Settings"
+                        : GreetingSettings.BankAccountDetails,
+                    Instructions = "Transfer plan fee to bank account and submit UTR / Reference ID.",
+                    PriceOverride = 0m,
+                    IsEnabled = GreetingSettings.EnableBankTransfer
+                },
+                new PaymentMethodOption
+                {
+                    DisplayOrder = 3,
+                    OptionName = "Razorpay Online Gateway (Cards / NetBanking / UPI)",
+                    MethodType = "Razorpay",
+                    Scope = "All",
+                    AccountDetails = string.IsNullOrWhiteSpace(GreetingSettings.RazorpayKeyId)
+                        ? "Configure Razorpay API Keys to activate"
+                        : GreetingSettings.RazorpayKeyId,
+                    Instructions = "Instant automated payment verification.",
+                    PriceOverride = 0m,
+                    IsEnabled = GreetingSettings.EnableRazorpay
+                }
+            );
+            await _db.SaveChangesAsync();
+        }
+
+        PaymentOptions = await _db.PaymentMethodOptions
+            .OrderBy(p => p.DisplayOrder)
+            .ThenBy(p => p.Id)
+            .ToListAsync();
 
         var bizList = await _db.Businesses.OrderByDescending(x => x.Id).ToListAsync();
         var usersList = await _db.Users.ToListAsync();
@@ -151,6 +205,131 @@ public class DashboardModel : PageModel
             .ToListAsync();
     }
 
+    private static string BuildPreviewQr(PlatformSetting cfg)
+    {
+        string upi = string.IsNullOrWhiteSpace(cfg.PlatformUpiId) ? "udyog-saas@upi" : cfg.PlatformUpiId;
+        string payee = string.IsNullOrWhiteSpace(cfg.PayeeBusinessName) ? "Udyog Business Suite" : cfg.PayeeBusinessName;
+        decimal amt = cfg.ProMonthlyPrice > 0 ? cfg.ProMonthlyPrice : 499m;
+        string payload = $"upi://pay?pa={Uri.EscapeDataString(upi)}&pn={Uri.EscapeDataString(payee)}&am={amt:F2}&cu=INR";
+        using var gen = new QRCodeGenerator();
+        using var data = gen.CreateQrCode(payload, QRCodeGenerator.ECCLevel.Q);
+        using var qr = new PngByteQRCode(data);
+        return Convert.ToBase64String(qr.GetGraphic(5));
+    }
+
+    public async Task<IActionResult> OnPostSaveGreetingAsync(bool clearCustomQr = false)
+    {
+        var existing = await _db.PlatformSettings.FirstOrDefaultAsync();
+        if (existing == null)
+        {
+            existing = new PlatformSetting();
+            _db.PlatformSettings.Add(existing);
+        }
+
+        existing.WelcomeTitle = GreetingSettings.WelcomeTitle;
+        existing.WelcomeSubtitle = GreetingSettings.WelcomeSubtitle;
+        existing.LogoutMessage = GreetingSettings.LogoutMessage;
+        existing.PlatformUpiId = string.IsNullOrWhiteSpace(GreetingSettings.PlatformUpiId) ? "udyog-saas@upi" : GreetingSettings.PlatformUpiId.Trim();
+        existing.PayeeBusinessName = string.IsNullOrWhiteSpace(GreetingSettings.PayeeBusinessName) ? "Udyog Business Suite" : GreetingSettings.PayeeBusinessName.Trim();
+        existing.ProMonthlyPrice = GreetingSettings.ProMonthlyPrice > 0 ? GreetingSettings.ProMonthlyPrice : 499m;
+        existing.EnterpriseMonthlyPrice = GreetingSettings.EnterpriseMonthlyPrice > 0 ? GreetingSettings.EnterpriseMonthlyPrice : 1499m;
+        existing.BankAccountDetails = string.IsNullOrWhiteSpace(GreetingSettings.BankAccountDetails) ? null : GreetingSettings.BankAccountDetails.Trim();
+
+        existing.EnableUpiQr = GreetingSettings.EnableUpiQr;
+        existing.EnableBankTransfer = GreetingSettings.EnableBankTransfer;
+        existing.EnableRazorpay = GreetingSettings.EnableRazorpay;
+        existing.RazorpayKeyId = string.IsNullOrWhiteSpace(GreetingSettings.RazorpayKeyId) ? null : GreetingSettings.RazorpayKeyId.Trim();
+        if (!string.IsNullOrWhiteSpace(GreetingSettings.RazorpayKeySecret))
+        {
+            existing.RazorpayKeySecret = GreetingSettings.RazorpayKeySecret.Trim();
+        }
+        existing.CheckoutInstructions = string.IsNullOrWhiteSpace(GreetingSettings.CheckoutInstructions)
+            ? "Scan the UPI QR code using GPay, PhonePe, Paytm, or BHIM and enter your 12-digit UTR number."
+            : GreetingSettings.CheckoutInstructions.Trim();
+
+        if (clearCustomQr)
+        {
+            existing.CustomQrBase64 = null;
+        }
+        else if (CustomQrFile != null && CustomQrFile.Length > 0 && CustomQrFile.Length <= 2 * 1024 * 1024)
+        {
+            using var ms = new MemoryStream();
+            await CustomQrFile.CopyToAsync(ms);
+            string mime = string.IsNullOrWhiteSpace(CustomQrFile.ContentType) ? "image/png" : CustomQrFile.ContentType;
+            existing.CustomQrBase64 = $"data:{mime};base64,{Convert.ToBase64String(ms.ToArray())}";
+        }
+
+        await _db.SaveChangesAsync();
+        StatusMessage = "Saved payment gateway configuration, QR settings, and platform pricing!";
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostAddPaymentOptionAsync(string optionName, string methodType, string scope, string accountDetails, string instructions, decimal priceOverride, int displayOrder)
+    {
+        if (string.IsNullOrWhiteSpace(optionName))
+        {
+            StatusMessage = "Payment option name is required.";
+            return RedirectToPage();
+        }
+
+        _db.PaymentMethodOptions.Add(new PaymentMethodOption
+        {
+            DisplayOrder = displayOrder > 0 ? displayOrder : 1,
+            OptionName = optionName.Trim(),
+            MethodType = string.IsNullOrWhiteSpace(methodType) ? "UPI" : methodType.Trim(),
+            Scope = string.IsNullOrWhiteSpace(scope) ? "All" : scope.Trim(),
+            AccountDetails = accountDetails?.Trim() ?? string.Empty,
+            Instructions = instructions?.Trim() ?? string.Empty,
+            PriceOverride = Math.Max(0, priceOverride),
+            IsEnabled = true
+        });
+        await _db.SaveChangesAsync();
+        StatusMessage = $"Added payment option '{optionName.Trim()}'.";
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostEditPaymentOptionAsync(int id, int displayOrder, string optionName, string methodType, string scope, string accountDetails, string instructions, decimal priceOverride)
+    {
+        var opt = await _db.PaymentMethodOptions.FindAsync(id);
+        if (opt != null && !string.IsNullOrWhiteSpace(optionName))
+        {
+            opt.DisplayOrder = displayOrder > 0 ? displayOrder : opt.DisplayOrder;
+            opt.OptionName = optionName.Trim();
+            opt.MethodType = string.IsNullOrWhiteSpace(methodType) ? opt.MethodType : methodType.Trim();
+            opt.Scope = string.IsNullOrWhiteSpace(scope) ? opt.Scope : scope.Trim();
+            opt.AccountDetails = accountDetails?.Trim() ?? string.Empty;
+            opt.Instructions = instructions?.Trim() ?? string.Empty;
+            opt.PriceOverride = Math.Max(0, priceOverride);
+            await _db.SaveChangesAsync();
+            StatusMessage = $"Updated payment option '{opt.OptionName}'.";
+        }
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostTogglePaymentOptionAsync(int id)
+    {
+        var opt = await _db.PaymentMethodOptions.FindAsync(id);
+        if (opt != null)
+        {
+            opt.IsEnabled = !opt.IsEnabled;
+            await _db.SaveChangesAsync();
+            StatusMessage = $"{opt.OptionName} is now {(opt.IsEnabled ? "Enabled" : "Disabled")}.";
+        }
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostDeletePaymentOptionAsync(int id)
+    {
+        var opt = await _db.PaymentMethodOptions.FindAsync(id);
+        if (opt != null)
+        {
+            _db.PaymentMethodOptions.Remove(opt);
+            await _db.SaveChangesAsync();
+            StatusMessage = $"Deleted payment option '{opt.OptionName}'.";
+        }
+        return RedirectToPage();
+    }
+
     public async Task<IActionResult> OnPostCreateSuperAdminAsync(string fullName, string email, string password)
     {
         var normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
@@ -200,41 +379,6 @@ public class DashboardModel : PageModel
             await _db.SaveChangesAsync();
             StatusMessage = $"Super Admin '{admin.FullName}' is now {(admin.IsActive ? "Active" : "Disabled")}.";
         }
-        return RedirectToPage();
-    }
-
-    public async Task<IActionResult> OnPostSaveGreetingAsync(bool clearCustomQr = false)
-    {
-        var existing = await _db.PlatformSettings.FirstOrDefaultAsync();
-        bool isNew = existing == null;
-        if (isNew)
-        {
-            existing = new PlatformSetting();
-            _db.PlatformSettings.Add(existing);
-        }
-
-        existing!.WelcomeTitle = GreetingSettings.WelcomeTitle;
-        existing.WelcomeSubtitle = GreetingSettings.WelcomeSubtitle;
-        existing.LogoutMessage = GreetingSettings.LogoutMessage;
-        existing.PlatformUpiId = string.IsNullOrWhiteSpace(GreetingSettings.PlatformUpiId) ? "udyog-saas@upi" : GreetingSettings.PlatformUpiId.Trim();
-        existing.ProMonthlyPrice = GreetingSettings.ProMonthlyPrice > 0 ? GreetingSettings.ProMonthlyPrice : 499m;
-        existing.EnterpriseMonthlyPrice = GreetingSettings.EnterpriseMonthlyPrice > 0 ? GreetingSettings.EnterpriseMonthlyPrice : 1499m;
-        existing.BankAccountDetails = string.IsNullOrWhiteSpace(GreetingSettings.BankAccountDetails) ? null : GreetingSettings.BankAccountDetails.Trim();
-
-        if (clearCustomQr)
-        {
-            existing.CustomQrBase64 = null;
-        }
-        else if (CustomQrFile != null && CustomQrFile.Length > 0 && CustomQrFile.Length <= 2 * 1024 * 1024)
-        {
-            using var ms = new MemoryStream();
-            await CustomQrFile.CopyToAsync(ms);
-            string mime = string.IsNullOrWhiteSpace(CustomQrFile.ContentType) ? "image/png" : CustomQrFile.ContentType;
-            existing.CustomQrBase64 = $"data:{mime};base64,{Convert.ToBase64String(ms.ToArray())}";
-        }
-
-        await _db.SaveChangesAsync();
-        StatusMessage = "Updated platform branding, payment QR, bank details, and subscription pricing!";
         return RedirectToPage();
     }
 

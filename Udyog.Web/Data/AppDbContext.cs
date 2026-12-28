@@ -21,7 +21,7 @@ public class AppDbContext : DbContext
     public DbSet<PlatformSetting> PlatformSettings => Set<PlatformSetting>();
     public DbSet<BusinessExpense> Expenses => Set<BusinessExpense>();
     public DbSet<PlanUpgradeRequest> PlanUpgradeRequests => Set<PlanUpgradeRequest>();
-
+    public DbSet<PaymentMethodOption> PaymentMethodOptions => Set<PaymentMethodOption>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
